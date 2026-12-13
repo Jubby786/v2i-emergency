@@ -1,0 +1,8 @@
+operation,ms
+Sign SRM on OBU (ECDSA P-256 + serialization),0.10009489999996883
+"Full RSU verification, cold cert cache (2 ECDSA verifies)",0.43038799998385
+"Full RSU verification, warm cert cache (median)",0.20700800001804964
+"Full RSU verification, warm cert cache (p99)",0.24900699997942866
+Reference: Ed25519 sign (300 B),0.03654638000000432
+Reference: Ed25519 verify (300 B),0.11866795333332902
+"Secured SRM size on the wire, JSON (bytes)",1016.0
