@@ -1,0 +1,31 @@
+name: experiments
+# Regenerates results/ and docs/img/ (Monte Carlo + benchmark + charts)
+# whenever the source code changes, and commits them back to the repository.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["src/**"]
+permissions:
+  contents: write
+concurrency:
+  group: experiments
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - run: python -m v2i_preempt experiment --runs 300
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add results docs/img
+          git diff --cached --quiet || git commit -m "Regenerate experiment results and figures"
+          git pull --rebase
+          git push
