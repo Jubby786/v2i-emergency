@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "v2i-preempt"
+version = "0.1.0"
+description = "Secure V2I emergency vehicle signal preemption - diploma project prototype"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Magzhan Turganbay" }, { name = "Alibek Niyaz" }]
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+experiments = ["matplotlib>=3.7"]
+dev = ["pytest>=7", "matplotlib>=3.7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
