@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emergency priority console</title>
+<meta name="claude:search" content="Working prototype of an app that gives emergency vehicles green lights. A dispatcher sends a vehicle along three junctions, watches the live road, blocks or registers vehicles, checks refused radio messages and reads trip reports. A second, large-type screen is for the driver. Everything runs on simulated traffic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15191c);--ink:light-dark(#15191c,#eef0f1);--mut:light-dark(#566067,#a3adb4);--soft:light-dark(#eef0f1,#20262a);--line:light-dark(#d5dadd,#364047);--red:light-dark(#c41f38,#ff7285);--ok:light-dark(#0a7040,#4ed492);--road:#23282c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.1;margin:0}h2{font-size:30px}h3{font-size:22px}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:2px solid var(--line);border-radius:6px;background:var(--bg);padding:0 14px}button,select{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.go{background:#c41f38;border-color:#c41f38;color:#fff;font-weight:600}button:disabled{opacity:.45;cursor:default}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.bad{color:var(--red)}[hidden]{display:none!important}
+table{width:100%;border-collapse:collapse}th{font-size:14px;color:var(--mut);font-weight:400}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+label{font-size:14px;color:var(--mut);display:grid;gap:3px}label select,label input{font-size:16px;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--road);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px}
+.top h1{font-size:24px;margin-right:auto}.top span{color:#c8cfd4;font-size:15px}
+.top button,.top select{background:#343b40;border-color:#343b40;color:#fff}.top button.on{background:#fff;color:#15191c;border-color:#fff}
+.seg{display:flex}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+#op{flex:1;display:grid;grid-template-columns:150px minmax(0,1fr);min-height:0}
+nav{border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:4px}
+nav button{border:0;text-align:left;font-weight:600;background:none}nav button.on{background:var(--ink)}
+nav b{float:right;color:#fff;background:#c41f38;border-radius:10px;padding:0 7px;font-size:14px}
+.pg{padding:16px;overflow:auto}
+.pg>p{max-width:75ch;margin:6px 0 16px}
+@media(max-width:820px){#op{display:flex;flex-direction:column}nav{order:2;position:sticky;bottom:0;flex-direction:row;border:0;border-top:1px solid var(--line);background:var(--bg);padding:4px;overflow-x:auto}nav button{flex:1 0 auto;text-align:center;padding:0 9px}.pg{flex:1}.top h1{width:100%}}
+</style>
+<div class="top"><h1>Emergency priority console</h1><span>Simulated traffic</span><span id="clock"></span>
+<select id="speed" aria-label="Speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select><button id="play">Pause</button>
+<div class="seg" role="group" aria-label="Screen"><button id="rOp" class="on">Dispatcher</button><button id="rDr">Driver</button></div></div>
+
+<style>
+#live{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+#live>*{min-width:0}
+#route{display:block;width:100%;height:112px;border-radius:6px 6px 0 0;cursor:pointer;background:var(--road)}
+#jb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-bottom:10px}
+#jb button{border-radius:0;text-align:left;padding:7px 12px;line-height:1.25;border-width:1px}
+#jb small{display:block;font-size:14px;opacity:.85}
+.cvw{position:relative}#cv{display:block;width:100%;height:clamp(300px,calc(100vh - 330px),560px);border-radius:6px}
+#say{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:#15191cee;color:#fff;border-radius:6px;padding:8px 14px;font-weight:600}
+.side{display:grid;gap:18px}
+.f{display:grid;gap:8px}.f .go{width:100%}
+.big{font:700 44px/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.big small{font:500 16px Barlow,sans-serif}
+#legs{list-style:none;margin:8px 0;padding:0}#legs li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#note{padding:10px 12px;border-radius:6px;background:var(--soft)}#note.bad{outline:2px solid var(--red)}
+@media(max-width:1000px){#live{grid-template-columns:minmax(0,1fr)}#cv{height:clamp(280px,48vw,420px)}}
+</style>
+<div id="op">
+<nav id="nav"></nav>
+<main class="pg" id="p-live"><div id="live">
+  <div><canvas id="route" role="img" aria-label="Route with three junctions"></canvas><div id="jb"></div>
+  <div class="cvw"><canvas id="cv" role="img" aria-label="Selected junction from above"></canvas><div id="say" role="status">Loading</div></div></div>
+  <div class="side">
+    <section><h3 id="mH">No active call</h3><div class="big" id="mT"></div><div id="note" role="status">Choose a vehicle and send it.</div><ul id="legs"></ul></section>
+    <section class="f"><label>Vehicle<select id="veh"></select></label><label>Direction<select id="dir"><option value="W">West to east</option><option value="E">East to west</option></select></label>
+    <button class="go" id="send">Send with priority</button><button id="stop">End priority</button></section>
+  </div></div></main>
+
+<main class="pg" id="p-veh" hidden>
+  <h2>Vehicles</h2><p class="mut">Only vehicles on this list can ask for green. Blocking works at once at every junction: use it when a unit is lost, stolen or sold.</p>
+  <table class="stack"><thead><tr><th>Vehicle</th><th>Type</th><th>Access</th><th>Last message</th><th></th></tr></thead><tbody id="vt"></tbody></table>
+  <h3 style="margin-top:26px">Register a vehicle</h3>
+  <form id="reg" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px"><label>Number<input id="rid" maxlength="10" placeholder="AMB-04" autocomplete="off"></label><label>Type<select id="rrole"><option value="ambulance">Ambulance</option><option value="fire">Fire engine</option><option value="police">Police</option></select></label><button class="go">Register</button><span id="regT" role="status"></span></form>
+</main>
+
+<main class="pg" id="p-sec" hidden>
+  <h2>Security</h2><p id="secP"></p>
+  <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="go" id="audit">Run security test</button><button id="drill">Start attack drill at the selected junction</button></div>
+  <p id="secT" role="status"></p>
+  <table class="stack" id="audT" hidden><thead><tr><th>Test</th><th>Type</th><th>Answer of the junction</th></tr></thead><tbody id="aud"></tbody></table>
+  <h3 style="margin-top:26px">Refused messages</h3>
+  <table class="stack"><thead><tr><th>Time</th><th>Junction</th><th>Claims to be</th><th>Reason</th><th>Messages</th></tr></thead><tbody id="sl"></tbody></table>
+</main>
+
+<main class="pg" id="p-rep" hidden>
+  <h2 id="repH">Reports</h2><p id="repP"></p>
+  <table class="stack"><thead><tr><th>Start</th><th>Vehicle</th><th>Route time</th><th>Without priority</th><th>Saved</th><th>Stops</th></tr></thead><tbody id="rt"></tbody></table>
+  <p><button id="csv">Copy as CSV</button> <span id="csvT" role="status"></span></p>
+</main>
+
+<main class="pg" id="p-set" hidden>
+  <h2>Junction settings</h2><p class="mut">Yellow (3 s) and all red (2 s) are fixed for safety and cannot be changed here.</p>
+  <div id="cfg"></div><p id="cfgT" role="status"></p>
+</main>
+</div>
+
+<style>
+#dr{flex:1;background:#0f1214;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;text-align:center}
+#dS{width:min(300px,60vw);aspect-ratio:1;border-radius:50%;display:grid;place-content:center;background:#343b40;font:700 clamp(38px,9vw,64px)/1 "Barlow Condensed",sans-serif}
+#dS small{font:600 20px Barlow,sans-serif;display:block;margin-top:8px}
+#dJ{font:700 clamp(30px,6vw,46px)/1.1 "Barlow Condensed",sans-serif}
+#dM{font-size:clamp(20px,3.5vw,28px);max-width:24em;min-height:2.6em}
+#dr button{min-height:72px;font-size:24px;font-weight:600;padding:0 40px;color:#fff;background:#343b40;border-color:#343b40}#dr .go{background:#c41f38;border-color:#c41f38}
+#dP{display:flex;gap:8px;width:min(480px,90vw)}#dP i{flex:1;height:10px;border-radius:5px;background:#343b40}#dP i.d{background:#22d06f}#dP i.n{background:#fff}
+</style>
+<div id="dr" hidden><div id="dJ"></div><div id="dS"></div><div id="dM" role="status"></div><div id="dP"></div><button id="dB" class="go"></button><span style="color:#a3adb4">Priority helps, but always check the junction yourself.</span></div>
+
+<script>/*SIM*/</script>
+<script>
+{
+const {World,APP,AXIS,ATTACKS,P,Verifier,makePKI,makeMsg,newKey,issueCert,rng}=V2I,$=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const TYPE={ambulance:"Ambulance",fire:"Fire engine",police:"Police"},LEG=515;
+const J=[{id:"INT-001",n:"Junction 1",traffic:"heavy",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}},{id:"INT-002",n:"Junction 2",traffic:"normal",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}},{id:"INT-003",n:"Junction 3",traffic:"heavy",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}}];
+let pki,W3=[],units=[],M=null,trips=[],refused=[],sel=0,page="live",play=true,busy=true,left=0,last=0,anim=[],unseen=0,START=0,seedN=11;
+const clock=t=>{t=Math.max(0,Math.round(t-START));return `${String(Math.floor(t/60)).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`};
+const lock=async f=>{while(busy)await new Promise(r=>setTimeout(r,4));busy=true;try{return await f()}finally{busy=false}};
+const idle=()=>!M||M.done;
+
+/* ---------- vehicles: every one gets its own key and a certificate from the city */
+async function register(vid,role){const key=await newKey();units.push({vid,role,key,cert:await issueCert(pki.ca,"CITY-CA",key,{vid,role,region:"ASTANA",notAfter:1e9}),seen:null})}
+
+/* ---------- a call: one vehicle, three junctions in a row */
+async function sendCall(vid,dir){await lock(async()=>{
+ if(!idle())return;const u=units.find(x=>x.vid===vid);if(!u)return;const order=dir==="W"?[0,1,2]:[2,1,0];
+ const sh=W3.map(w=>w.clone("none"));                       /* the same roads, copied, for the comparison */
+ M={u,dir,order,i:0,t0:W3[0].t,legs:[],stops:0,done:false,ended:false,refuse:null};W3[order[0]].lastEv=null;W3[order[0]].spawnEV(dir,u);sel=order[0];
+ let i=0;const b0=sh[0].t;sh[order[0]].spawnEV(dir,u);
+ while(i<3&&sh[0].t<b0+900){for(const w of sh)await w.step();const w=sh[order[i]];if(w.lastEv){i++;if(i<3)sh[order[i]].spawnEV(dir,u)}}
+ M.base=i===3?sh[0].t-b0:null});ui()}
+function endCall(){if(idle())return;const w=W3[M.order[M.i]];if(w.ev){w.ev.end=true;w.ev.nextMsg=0}M.ended=true;ui()}
+function follow(){
+ if(idle())return;const w=W3[M.order[M.i]];
+ if(w.lastEv&&w.lastEv.at===w.t){M.legs.push(w.lastEv);M.stops+=w.lastEv.stops;M.i++;
+  if(M.i<3&&!M.ended){const n=W3[M.order[M.i]];n.lastEv=null;n.spawnEV(M.dir,M.u);sel=M.order[M.i]}
+  else{M.done=true;M.time=w.t-M.t0;if(!M.ended)trips.unshift({t:M.t0,vid:M.u.vid,time:M.time,base:M.base,stops:M.stops,refused:M.refuse})}}
+}
+/* one simulation step of the whole road */
+async function step(){
+ if(M&&!M.done&&M.ended){const e=W3[M.order[M.i]].ev;if(e&&!e.end){e.end=true;e.nextMsg=0}}
+ for(const [k,w] of W3.entries()){for(const a of APP)for(const v of w.lanes[a])v.px=v.x;
+  const p0=w.packets[w.packets.length-1],c0=w.lastCheck;await w.step();const p=w.packets[w.packets.length-1],c=w.lastCheck;
+  if(p&&p!==p0&&k===sel){anim.push({...p,b:performance.now(),ev:w.ev});if(anim.length>12)anim.shift()}
+  if(c&&c!==c0){if(c.from==="ev"&&!idle()&&k===M.order[M.i]){M.u.seen=w.t;M.refuse=c.ok?null:c.reason}
+   if(!c.ok){const l=refused[0],who=c.m?c.m.vid:"unknown";if(l&&l.j===k&&l.who===who&&l.why===c.reason&&w.t-l.t<8){l.n++;l.t=w.t}else{refused.unshift({t0:w.t,t:w.t,j:k,who,why:c.reason,n:1});if(refused.length>200)refused.pop();if(page!=="sec")unseen++}}}
+ }
+ follow();
+}
+
+/* ---------- junction view, true scale */
+const cv=$("cv"),g=cv.getContext("2d"),ro=$("route"),h=ro.getContext("2d");let W=0,H=0,s=4,bg,RW=0;
+const COL=["#e9ebec","#b9c1c7","#5f6d78","#2d353c","#8a2b2b","#2f5f8f","#d8c9a3","#5b7a66","#c98a2d"],LAMP={R:"#ff3b30",Y:"#ffc21a",G:"#22d06f"};
+function at(a,x){const d=x-8;return a==="W"?[d,2,0]:a==="E"?[-d,-2,Math.PI]:a==="N"?[-2,d,Math.PI/2]:[2,-d,-Math.PI/2]}
+function side(a,d,l){return a==="W"?[d,l]:a==="E"?[-d,-l]:a==="N"?[-l,d]:[l,-d]}
+const rr=(c,x,y,w,hh,r)=>{c.beginPath();c.roundRect(x,y,w,hh,r);c.fill()};
+function box(c,a,d,l,len,wid){const p=side(a,d,l),q=side(a,d+len,l+wid);c.fillRect(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))}
+function size(){
+ const r=Math.min(2,devicePixelRatio||1);if(!cv.clientWidth)return;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);
+ RW=ro.clientWidth;ro.width=RW*r;ro.height=112*r;h.setTransform(r,0,0,r,0,0);s=Math.max(4,W/170);
+ bg=document.createElement("canvas");bg.width=W*r;bg.height=H*r;const c=bg.getContext("2d");c.setTransform(s*r,0,0,s*r,W/2*r,H/2*r);const X=W/2/s+2,Y=H/2/s+2,R=rng(5),Q=[[1,1],[-1,1],[1,-1],[-1,-1]];
+ c.fillStyle="#6f8a5e";c.fillRect(-X,-Y,2*X,2*Y);c.fillStyle="#b7b9b4";c.fillRect(-X,-7,2*X,14);c.fillRect(-7,-Y,14,2*Y);
+ for(const [sx,sy] of Q)for(let i=0;i<4;i++){const x=22+i*24,y=20+R()*4,bw=15+R()*5,px=sx>0?x:-x-bw,py=sy>0?y:-y-60;c.fillStyle="#0003";c.fillRect(px+1.6,py+1.6,bw,60);c.fillStyle=["#c9b9a4","#a9a39b","#bfc4c6","#b08d78"][Math.floor(R()*4)];c.fillRect(px,py,bw,60)}
+ for(const [sx,sy] of Q)for(let i=0;i<9;i++){const x=sx*(20+i*9.3),y=sy*(11.5+R()*2.5);c.fillStyle="#0003";c.beginPath();c.arc(x+.7,y+.7,2.3,0,7);c.fill();c.fillStyle="#4d7241";c.beginPath();c.arc(x,y,2.3,0,7);c.fill()}
+ c.fillStyle="#3b4146";c.fillRect(-X,-4,2*X,8);c.fillRect(-4,-Y,8,2*Y);c.fillStyle="#eef0ee";
+ for(const a of APP){for(let i=0;i<8;i++)box(c,a,-7,-3.75+i,1.9,.5);box(c,a,-8.1,.1,.5,3.8);for(let d=-10;d>-140;d-=6)box(c,a,d-2.6,-.1,2.6,.2)}
+ paint(1)}
+function car(v,x,t){
+ const [px,py,an]=at(v.a,x),L=v.len,w=v.ev?1.15:1;g.save();g.translate(px,py);g.rotate(an);g.fillStyle="#0005";rr(g,-L+.25,-w+.35,L,2*w,.7);
+ if(v.ev){const f=Math.floor(t*5)%2,r=M?M.u.role:"ambulance",m={ambulance:["#fafbfb","#d31f3a"],fire:["#c3202f","#fff"],police:["#f4f6f7","#1f4fa0"]}[r];g.fillStyle=m[0];rr(g,-L,-w,L,2*w,.45);g.fillStyle=m[1];g.fillRect(-L,-w+.1,L*.72,.32);g.fillRect(-L,w-.42,L*.72,.32);if(r==="ambulance"){g.fillRect(-4.6,-.22,1.8,.44);g.fillRect(-3.92,-.9,.44,1.8)}
+  g.fillStyle="#22303b";g.fillRect(-1.35,-.9,.8,1.8);g.fillStyle=f?"#1d6fff":"#ff2a45";g.fillRect(-2.1,-.95,.5,.9);g.fillStyle=f?"#ff2a45":"#1d6fff";g.fillRect(-2.1,.05,.5,.9);g.globalAlpha=.25;g.beginPath();g.arc(-1.9,0,4.2,0,7);g.fill();g.globalAlpha=1}
+ else{g.fillStyle=COL[v.col%COL.length];rr(g,-L,-w,L,2*w,.75);g.fillStyle="#1c262e";g.fillRect(-1.95,-.76,.8,1.52);g.fillRect(-4.15,-.7,.5,1.4);g.fillStyle="#ffffff2e";g.fillRect(-3.5,-.72,1.4,1.44)}
+ const br=v.acc<-.4||v.v<.3;g.fillStyle=br?"#ff2b2b":"#8b1c1c";g.fillRect(-L,-w+.15,.3,.5);g.fillRect(-L,w-.65,.3,.5);g.fillStyle="#fff3c0";g.fillRect(-.22,-w+.15,.22,.45);g.fillRect(-.22,w-.6,.22,.45);g.restore()}
+function tag(x,y,t,b="#15191ce6",f="#fff"){g.font="600 14px Barlow,sans-serif";const w=g.measureText(t).width+14;x=Math.max(4,Math.min(W-w-4,x-w/2));y=Math.max(4,Math.min(H-26,y));g.fillStyle=b;rr(g,x,y,w,22,4);g.fillStyle=f;g.textAlign="left";g.textBaseline="middle";g.fillText(t,x+7,y+11.5)}
+function paint(al){
+ const w=W3[sel];if(!w||!bg||page!=="live"||$("op").hidden)return;const RSU=[19,-14],ATK=[17,13];g.drawImage(bg,0,0,W,H);g.save();g.translate(W/2,H/2);g.scale(s,s);
+ for(const a of APP)for(const v of w.lanes[a]){const p=v.px??v.x;car(v,p+(v.x-p)*al,w.t)}
+ for(const a of APP){const k=w.ctl.color(a),[x,y]=side(a,-8.5,8.6),hz=!AXIS[a];g.fillStyle="#101315";hz?rr(g,x-3.4,y-1.35,6.8,2.7,.6):rr(g,x-1.35,y-3.4,2.7,6.8,.6);["R","Y","G"].forEach((q,i)=>{const o=(i-1)*2.1,cx=hz?x+o:x,cy=hz?y:y+o;g.fillStyle=q===k?LAMP[q]:"#33393d";g.beginPath();g.arc(cx,cy,q===k?1:.8,0,7);g.fill()})}
+ g.fillStyle="#f4f6f7";rr(g,RSU[0]-1.5,RSU[1]-1.5,3,3,.5);g.fillStyle="#c41f38";g.beginPath();g.arc(...RSU,.6,0,7);g.fill();
+ if(w.jobs.length){g.fillStyle="#1b1b1f";rr(g,ATK[0]-2.5,ATK[1]-1.1,5,2.3,.5)}
+ const now=performance.now();anim=anim.filter(p=>now-p.b<600);for(const p of anim){const src=p.from==="ev"?(p.ev?at(p.ev.a,p.ev.x-3):null):ATK;if(!src||p.lost)continue;const u=Math.min(1,(now-p.b)/420),x=src[0]+(RSU[0]-src[0])*u,y=src[1]+(RSU[1]-src[1])*u;g.strokeStyle=g.fillStyle=p.ok?"#4dffa0":"#ff5a6e";g.lineWidth=.35;g.beginPath();g.moveTo(...src);g.lineTo(x,y);g.stroke();g.beginPath();g.arc(x,y,1,0,7);g.fill()}
+ g.restore();const S=(p)=>[W/2+p[0]*s,H/2+p[1]*s];
+ for(const a of APP){const [x,y]=S(side(a,-8.5,8.6)),n=w.count[a].n;tag(a==="N"?x-48:a==="S"?x+48:x,AXIS[a]?y-11:a==="W"?y+14:y-36,`${n} car${n===1?"":"s"}`)}
+ if(w.jobs.length){const [x,y]=S(ATK);tag(x+52,y+4,"Attacker","#c41f38")}
+ $("say").textContent=sayJ(sel);route(al)}
+function sayJ(k){const w=W3[k],c=w.ctl.calc,m=w.ctl.mode;
+ if(w.opt.system==="none")return "Priority is switched off at this junction";
+ if(!c)return "Normal signal plan";
+ if(m==="switching")return `Changing the light for ${c.vid}`;if(m==="holding green")return `Green for ${c.vid}, ${Math.round(c.cars)} cars ahead`;
+ if(m==="safety limit")return "Safety limit reached: the other road has its turn";return `${c.vid} accepted. Light changes in about ${Math.max(1,Math.round(c.eta-c.need))} s`}
+/* the whole route, true length */
+const pos=()=>{if(idle())return null;const w=W3[M.order[M.i]];if(!w.ev)return null;const d=w.ev.x+500;return M.dir==="W"?M.i*LEG+d:3*LEG-(M.i*LEG+d)};
+function route(){
+ const L=26,X=m=>L+(RW-2*L)*m/(3*LEG+60),y=58,xj=k=>X(500+k*LEG+8);h.fillStyle="#23282c";h.fillRect(0,0,RW,112);h.fillStyle="#4a5257";h.fillRect(0,y-7,RW,14);h.textAlign="center";h.textBaseline="middle";
+ W3.forEach((w,k)=>{const x=xj(k);h.fillStyle="#4a5257";h.fillRect(x-6,y-26,12,52);if(k===sel){h.strokeStyle="#fff";h.lineWidth=2;h.strokeRect(x-19,y-19,38,38)}h.fillStyle=LAMP[w.ctl.color("W")];h.beginPath();h.arc(x-10,y,5,0,7);h.fill();h.beginPath();h.arc(x+10,y,5,0,7);h.fill();h.fillStyle=LAMP[w.ctl.color("N")];h.beginPath();h.arc(x,y-11,5,0,7);h.fill();h.beginPath();h.arc(x,y+11,5,0,7);h.fill();
+  h.font="600 14px Barlow,sans-serif";h.fillStyle="#fff";h.fillText(J[k].n,x,16)});
+ const p=pos();if(p!==null){const x=X(p);h.fillStyle="#fff";rr(h,x-13,y-9,26,18,4);h.fillStyle="#d31f3a";h.fillRect(x-2,y-6,4,12);h.fillRect(x-6,y-2,12,4);h.font="600 14px Barlow,sans-serif";h.fillStyle="#fff";h.fillText(M.u.vid,Math.max(30,Math.min(RW-30,x)),y+38)}}
+ro.onclick=e=>{const k=Math.max(0,Math.min(2,Math.round(((e.offsetX-26)/(RW-52)*(3*LEG+60)-508)/LEG)));sel=k;anim=[];ui()};
+
+/* ---------- panels */
+const PG={live:"Live",veh:"Vehicles",sec:"Security",rep:"Reports",set:"Settings"};
+function show(p){page=p;if(p==="sec")unseen=0;for(const k in PG)$("p-"+k).hidden=k!==p;if(p==="set")settings();ui();if(p==="live")size()}
+$("nav").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.p)};
+const set=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.innerHTML=v}};
+function status(){ /* one sentence, used by dispatcher and driver */
+ if(!M)return ["","Choose a vehicle and send it.",0];
+ if(M.done){if(M.ended)return ["","Priority was ended before the last junction.",0];const d=M.base===null?null:M.base-M.time;
+  return ["",M.refuse?`Every request was refused: ${M.refuse}. The vehicle had no priority.`:d>1?`${Math.round(d)} s faster than without priority in the same traffic.`:"No time saved: the lights were already right.",M.refuse?1:0]}
+ const k=M.order[M.i],w=W3[k],c=w.ctl.calc,e=w.ev;
+ if(M.ended)return [J[k].n,"Priority ended. The vehicle drives as normal traffic.",0];
+ if(w.opt.system==="none")return [J[k].n,"Priority is switched off at this junction.",1];
+ if(M.refuse)return [J[k].n,`Request refused: ${M.refuse}.`,1];
+ if(!e||-e.x>P.range)return [J[k].n,"On the way, not in radio range yet.",0];
+ if(!c||c.vid!==M.u.vid)return [J[k].n,"Request sent, waiting for the answer.",0];
+ return [J[k].n,w.ctl.mode==="holding green"?"Green is on and stays on.":w.ctl.mode==="switching"?"The light is changing to green.":`Accepted. The light changes in about ${Math.max(1,Math.round(c.eta-c.need))} s.`,0]}
+function ui(){
+ if(!W3.length)return;const t=W3[0].t;$("clock").textContent=clock(t);
+ set("nav",Object.entries(PG).map(([k,n])=>`<button data-p="${k}" class="${k===page?"on":""}"${k===page?' aria-current="page"':""}>${n}${k==="sec"&&unseen?` <b>${unseen}</b>`:""}</button>`).join(""));
+ const [jn,txt,bad]=status(),act=!idle();
+ $("send").disabled=act;$("stop").disabled=!act||M.ended;
+ if(page==="live"){
+  $("mH").textContent=act?`${M.u.vid} to ${jn}`:M?`${M.u.vid} ${M.ended?"stopped":"arrived"}`:"No active call";
+  const w=act?W3[M.order[M.i]]:null,e=w&&w.ev;
+  $("mT").textContent=act?(e&&e.x<0?`${Math.round(-e.x)} m`:"Passing"):M&&!M.ended?`${Math.round(M.time)} s`:"";
+  $("note").textContent=txt;$("note").className=bad?"bad":"";
+  set("legs",M?M.order.map((k,i)=>`<li><span>${J[k].n}</span><span class="${M.legs[i]?"ok":"mut"}">${M.legs[i]?`${Math.round(M.legs[i].time)} s, ${M.legs[i].stops?"stopped":"no stop"}`:i===M.i&&act?"now":"next"}</span></li>`).join(""):"");
+  set("jb",W3.map((w,k)=>`<button data-k="${k}" class="${k===sel?"on":""}">${J[k].n}<small>${APP.reduce((n,a)=>n+w.count[a].n,0)} cars nearby</small></button>`).join(""));
+ }
+ if(page==="veh")set("vt",units.map((u,i)=>{const b=pki.revoked.has(u.vid);return `<tr><td data-l="Vehicle"><b>${esc(u.vid)}</b></td><td data-l="Type">${TYPE[u.role]}</td><td data-l="Access" class="${b?"bad":"ok"}">${b?"Blocked":"Allowed"}</td><td data-l="Last message">${u.seen===null?"none yet":clock(u.seen)}</td><td data-l="Change"><button data-i="${i}">${b?"Allow again":"Block"}</button></td></tr>`}).join(""));
+ if(page==="sec"){const a=W3.reduce((n,w)=>n+w.stats.accepted,0),r=W3.reduce((n,w)=>n+w.stats.rejected,0);$("secP").textContent=`${a} messages accepted, ${r} refused since the start. Every message is checked for certificate, signature, age, repetition and a possible position.`;
+  $("drill").textContent=`Start attack drill at ${J[sel].n}`;$("drill").disabled=W3[sel].jobs.length>0||W3[sel].opt.system==="none";
+  set("sl",refused.slice(0,60).map(x=>`<tr><td data-l="Time">${clock(x.t0)}</td><td data-l="Junction">${J[x.j].n}</td><td data-l="Claims to be">${esc(x.who)}</td><td data-l="Reason" class="bad">${esc(x.why)}</td><td data-l="Messages">${x.n}</td></tr>`).join("")||'<tr><td colspan="5" class="mut">Nothing refused so far.</td></tr>')}
+ if(page==="rep"){const T=trips.filter(x=>x.base!==null&&!x.refused),sv=T.reduce((n,x)=>n+x.base-x.time,0)/T.length;
+  $("repH").textContent=T.length?`${Math.round(sv)} s saved per trip on average`:"Reports";$("repP").textContent=T.length?`${T.length} trip${T.length>1?"s":""} with priority through three junctions. “Without priority” is the same trip repeated on a copy of the same traffic with normal signals.`:"Trips appear here after the vehicle has passed all three junctions.";$("csv").disabled=!trips.length;
+  set("rt",trips.map(x=>`<tr><td data-l="Start">${clock(x.t)}</td><td data-l="Vehicle"><b>${esc(x.vid)}</b></td><td data-l="Route time">${Math.round(x.time)} s</td><td data-l="Without priority">${x.base===null?"over 900 s":Math.round(x.base)+" s"}</td><td data-l="Saved" class="${x.refused?"bad":"ok"}">${x.refused?"refused":x.base===null?"":Math.round(x.base-x.time)+" s"}</td><td data-l="Stops">${x.stops}</td></tr>`).join(""))}
+ if(!$("dr").hidden)driver();
+}
+$("jb").onclick=e=>{const b=e.target.closest("button");if(b){sel=+b.dataset.k;anim=[];ui()}};
+function vehList(){const v=$("veh").value;$("veh").innerHTML=units.map(u=>`<option value="${esc(u.vid)}">${esc(u.vid)}, ${TYPE[u.role].toLowerCase()}${pki.revoked.has(u.vid)?" (blocked)":""}</option>`).join("");if(units.some(u=>u.vid===v))$("veh").value=v}
+$("send").onclick=()=>{setPlay(true);sendCall($("veh").value,$("dir").value)};$("stop").onclick=endCall;
+$("vt").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=units[+b.dataset.i].vid;pki.revoked.has(v)?pki.revoked.delete(v):pki.revoked.add(v);if(pki.revoked.has(v))for(const w of W3)if(w.ctl.reqs.delete(v))w.ctl.say(w.t,`${v} blocked, priority released`,"bad");vehList();ui()};
+$("reg").onsubmit=async e=>{e.preventDefault();const v=$("rid").value.trim().toUpperCase(),r=$("rrole").value;
+ if(!/^[A-Z]{2,5}-\d{1,4}$/.test(v)){$("regT").textContent="Use letters, a dash and digits, for example AMB-04.";return}
+ if(units.some(u=>u.vid===v)||["AMB-03","AMB-09"].includes(v)){$("regT").textContent=`${v} is already taken.`;return}
+ await register(v,r);$("rid").value="";$("regT").textContent=`${v} registered. It can ask for green now.`;vehList();ui()};
+$("audit").onclick=async()=>{const now=W3[sel].t,rows=[],own={...pki,revoked:new Set(["AMB-09"])};let ok=0;for(const A of Object.values(ATTACKS)){const v=new Verifier(own,"INT-001"),cap=await makeMsg(pki.keys.amb,pki.certs.amb,{dist:200,ts:now});await v.verify(cap,now);const r=await v.verify(await A.make(own,now,"N",cap),now+.2);if(!r.ok)ok++;rows.push(`<tr><td data-l="Test">${esc(A.n)}</td><td data-l="Type">${esc(A.t)}</td><td data-l="Answer" class="${r.ok?"bad":"ok"}">${r.ok?"ACCEPTED":"Refused: "+esc(r.reason)}</td></tr>`)}
+ $("aud").innerHTML=rows.join("");$("audT").hidden=false;$("secT").textContent=`${ok} of ${rows.length} attacks refused.`};
+$("drill").onclick=()=>{setPlay(true);W3[sel].attack("selfca",W3[sel].ev&&AXIS[W3[sel].ev.a]===1?"W":"N",30);$("secT").textContent=`A fake fire engine now sends requests to ${J[sel].n} for 30 s. The signal plan must not react.`;ui()};
+$("csv").onclick=async()=>{const c="start,vehicle,route_s,without_priority_s,stops,refused\n"+trips.map(x=>[clock(x.t),x.vid,x.time.toFixed(1),x.base===null?"":x.base.toFixed(1),x.stops,x.refused||""].join(",")).join("\n");try{await navigator.clipboard.writeText(c);$("csvT").textContent="Copied. Paste it into Excel."}catch(e){$("csvT").textContent="The browser did not allow copying."}};
+const F=[["green","Green, s",15,60],["minGreen","Shortest green, s",7,15],["maxGreen","Longest held green, s",30,90],["margin","Reserve, s",2,12]];
+function settings(){$("cfg").innerHTML=J.map((j,k)=>`<h3 style="margin-top:18px">${j.n}</h3><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"><label>Priority<select id="c${k}on"><option value="1"${j.on?" selected":""}>On</option><option value="0"${j.on?"":" selected"}>Off</option></select></label><label>Traffic<select id="c${k}traffic">${["light","normal","heavy"].map(t=>`<option${t===j.traffic?" selected":""}>${t}</option>`).join("")}</select></label>${F.map(f=>`<label>${f[1]}<input id="c${k}${f[0]}" type="number" min="${f[2]}" max="${f[3]}" value="${j.cfg[f[0]]}" style="width:9em"></label>`).join("")}</div>`).join("")}
+$("cfg").onchange=e=>{const m=/^c(\d)(\w+)$/.exec(e.target.id);if(!m)return;const j=J[+m[1]],w=W3[+m[1]],k=m[2];
+ if(k==="on"){j.on=e.target.value==="1";w.setSystem(j.on?"secure":"none")}else if(k==="traffic"){j.traffic=e.target.value;w.opt.traffic=j.traffic}
+ else{const f=F.find(x=>x[0]===k),v=Math.max(f[2],Math.min(f[3],Math.round(+e.target.value)||f[2]));e.target.value=v;j.cfg[k]=v;w.ctl.p[k]=v;w.opt.cfg=j.cfg}
+ $("cfgT").textContent=`${j.n} saved. New values work from the next signal change.`};
+
+/* ---------- driver */
+function driver(){
+ const [jn,txt,bad]=status(),act=!idle(),w=act?W3[M.order[M.i]]:null,e=w&&w.ev,col=e?w.ctl.color(e.a):null,near=e&&-e.x<=P.range;
+ $("dJ").textContent=act?`${jn}${e&&e.x<0?`, ${Math.round(-e.x/10)*10} m`:""}`:M?`${M.u.vid}, trip finished`:$("veh").value;
+ $("dS").style.background=!act||!near?"#343b40":{R:"#d92d23",Y:"#a87400",G:"#0f8a48"}[col];
+ set("dS",!act?(M&&!M.ended?`${Math.round(M.time)} s<small>route time</small>`:"Ready"):!near?"Drive":col==="G"?"Green":col==="Y"?"Yellow":"Red");
+ $("dM").textContent=act&&bad&&!M.ended?txt+(M.refuse?" Call the dispatcher.":""):act&&near&&col==="R"&&!M.ended&&/Accepted|changing/.test(txt)?txt+" Be ready to brake.":txt;
+ $("dP").innerHTML=[0,1,2].map(i=>`<i class="${M&&M.legs[i]?"d":act&&i===M.i?"n":""}"></i>`).join("");
+ $("dB").textContent=act?(M.ended?"Priority ended":"End priority"):"Start emergency run";$("dB").className=act?"":"go";$("dB").disabled=act&&M.ended}
+$("dB").onclick=()=>{if(idle()){setPlay(true);sendCall($("veh").value,$("dir").value)}else endCall()};
+const role=d=>{$("op").hidden=d;$("dr").hidden=!d;$("rOp").className=d?"":"on";$("rDr").className=d?"on":"";ui();if(!d)size()};$("rOp").onclick=()=>role(false);$("rDr").onclick=()=>role(true);
+const setPlay=p=>{play=p;$("play").textContent=p?"Pause":"Play"};$("play").onclick=()=>setPlay(!play);
+
+let pt=0;async function frame(ts){const dt=Math.min(.1,(ts-last)/1000);last=ts;
+ if(!busy){if(play){busy=true;left=Math.min(1,left+dt*+$("speed").value);while(left>=P.dt){left-=P.dt;await step()}busy=false}paint(play?left/P.dt:1);if(ts-pt>200){pt=ts;ui()}}
+ requestAnimationFrame(frame)}
+(async()=>{
+ if(!V2I.ready){$("say").textContent="This browser blocks cryptography on this address. Open the page over https or as a local file in Chrome.";return}
+ pki=await makePKI();for(const [v,r] of [["AMB-01","ambulance"],["AMB-02","ambulance"],["FIRE-07","fire"],["POL-12","police"]])await register(v,r);
+ W3=J.map((j,k)=>new World({seed:seedN+k*17,traffic:j.traffic,system:"secure",pki,junction:j.id,cfg:j.cfg}));
+ while(W3[0].t<150)for(const w of W3)await w.step();START=W3[0].t;for(const w of W3)w.ctl.log=[];
+ vehList();busy=false;new ResizeObserver(size).observe(cv);show("live");await sendCall("AMB-01","W");
+ if(matchMedia("(prefers-reduced-motion:reduce)").matches)setPlay(false);requestAnimationFrame(t=>{last=t;frame(t)})})();
+}
+</script>
+</body>
+</html>
