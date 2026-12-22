@@ -1,0 +1,393 @@
+{
+ "runs": 300,
+ "flow": {
+  "light": [
+   300,
+   250
+  ],
+  "normal": [
+   450,
+   380
+  ],
+  "heavy": [
+   620,
+   540
+  ]
+ },
+ "sim": {
+  "light": {
+   "none": {
+    "mean": 48.4,
+    "p95": 71.9,
+    "stop": 8.4,
+    "stopped": 0.52,
+    "others": 16.1,
+    "saved": 0,
+    "ci": 0,
+    "countErr": 0.06,
+    "acc": 0,
+    "rej": 0
+   },
+   "open": {
+    "mean": 66.9,
+    "p95": 106.1,
+    "stop": 25.5,
+    "stopped": 0.62,
+    "others": 23.4,
+    "saved": -18.5,
+    "ci": 4.2,
+    "countErr": 0.08,
+    "acc": 141901,
+    "rej": 0
+   },
+   "secure": {
+    "mean": 34.6,
+    "p95": 39.7,
+    "stop": 0,
+    "stopped": 0,
+    "others": 16.1,
+    "saved": 13.7,
+    "ci": 1.5,
+    "countErr": 0.07,
+    "acc": 8115,
+    "rej": 0
+   },
+   "secureAtk": {
+    "mean": 34.6,
+    "p95": 39.7,
+    "stop": 0,
+    "stopped": 0,
+    "others": 16.1,
+    "saved": 13.7,
+    "ci": 1.5,
+    "countErr": 0.07,
+    "acc": 8115,
+    "rej": 124571
+   },
+   "nocount": {
+    "mean": 36.7,
+    "p95": 46.6,
+    "stop": 0,
+    "stopped": 0.01,
+    "others": 16.1,
+    "saved": 11.6,
+    "ci": 1.6,
+    "countErr": 0.07,
+    "acc": 8705,
+    "rej": 0
+   },
+   "immediate": {
+    "mean": 34.3,
+    "p95": 39.1,
+    "stop": 0,
+    "stopped": 0,
+    "others": 16.4,
+    "saved": 14.1,
+    "ci": 1.5,
+    "countErr": 0.07,
+    "acc": 8016,
+    "rej": 0
+   }
+  },
+  "normal": {
+   "none": {
+    "mean": 52.2,
+    "p95": 75.4,
+    "stop": 10.2,
+    "stopped": 0.59,
+    "others": 18.5,
+    "saved": 0,
+    "ci": 0,
+    "countErr": 0.14,
+    "acc": 0,
+    "rej": 0
+   },
+   "open": {
+    "mean": 75.6,
+    "p95": 114.5,
+    "stop": 31.1,
+    "stopped": 0.72,
+    "others": 29.3,
+    "saved": -23.4,
+    "ci": 4,
+    "countErr": 0.21,
+    "acc": 144320,
+    "rej": 0
+   },
+   "secure": {
+    "mean": 35.8,
+    "p95": 40.8,
+    "stop": 0,
+    "stopped": 0,
+    "others": 18.9,
+    "saved": 16.4,
+    "ci": 1.6,
+    "countErr": 0.14,
+    "acc": 8465,
+    "rej": 0
+   },
+   "secureAtk": {
+    "mean": 35.8,
+    "p95": 40.8,
+    "stop": 0,
+    "stopped": 0,
+    "others": 18.9,
+    "saved": 16.4,
+    "ci": 1.6,
+    "countErr": 0.14,
+    "acc": 8465,
+    "rej": 124571
+   },
+   "nocount": {
+    "mean": 39.1,
+    "p95": 49.4,
+    "stop": 0.2,
+    "stopped": 0.06,
+    "others": 18.7,
+    "saved": 13.2,
+    "ci": 1.7,
+    "countErr": 0.14,
+    "acc": 9342,
+    "rej": 0
+   },
+   "immediate": {
+    "mean": 35.5,
+    "p95": 40,
+    "stop": 0,
+    "stopped": 0,
+    "others": 19.2,
+    "saved": 16.7,
+    "ci": 1.6,
+    "countErr": 0.14,
+    "acc": 8363,
+    "rej": 0
+   }
+  },
+  "heavy": {
+   "none": {
+    "mean": 59.4,
+    "p95": 84.4,
+    "stop": 13.8,
+    "stopped": 0.72,
+    "others": 23.7,
+    "saved": 0,
+    "ci": 0,
+    "countErr": 0.36,
+    "acc": 0,
+    "rej": 0
+   },
+   "open": {
+    "mean": 106.8,
+    "p95": 141.3,
+    "stop": 54.3,
+    "stopped": 0.94,
+    "others": 46.3,
+    "saved": -47.4,
+    "ci": 3.3,
+    "countErr": 0.37,
+    "acc": 153149,
+    "rej": 0
+   },
+   "secure": {
+    "mean": 38.5,
+    "p95": 45.4,
+    "stop": 0,
+    "stopped": 0,
+    "others": 24.3,
+    "saved": 20.9,
+    "ci": 1.6,
+    "countErr": 0.35,
+    "acc": 9173,
+    "rej": 0
+   },
+   "secureAtk": {
+    "mean": 38.5,
+    "p95": 45.4,
+    "stop": 0,
+    "stopped": 0,
+    "others": 24.3,
+    "saved": 20.9,
+    "ci": 1.6,
+    "countErr": 0.35,
+    "acc": 9173,
+    "rej": 124571
+   },
+   "nocount": {
+    "mean": 44,
+    "p95": 56.1,
+    "stop": 1.1,
+    "stopped": 0.24,
+    "others": 23.8,
+    "saved": 15.5,
+    "ci": 1.8,
+    "countErr": 0.36,
+    "acc": 10705,
+    "rej": 0
+   },
+   "immediate": {
+    "mean": 38.2,
+    "p95": 44.7,
+    "stop": 0,
+    "stopped": 0,
+    "others": 24.7,
+    "saved": 21.2,
+    "ci": 1.6,
+    "countErr": 0.35,
+    "acc": 9087,
+    "rej": 0
+   }
+  }
+ },
+ "safety": {
+  "vehicleSteps": 22419432,
+  "crash": 0,
+  "conflict": 0
+ },
+ "attacks": [
+  {
+   "k": "selfca",
+   "n": "Fake fire engine with its own certificate",
+   "t": "Spoofing",
+   "step": "cert",
+   "reason": "unknown certificate issuer",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "selfca2",
+   "n": "Fake certificate authority with the city's name",
+   "t": "Spoofing",
+   "step": "cert",
+   "reason": "certificate signature is false",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "copied",
+   "n": "Copied ambulance certificate, wrong key",
+   "t": "Spoofing",
+   "step": "sign",
+   "reason": "signature does not match",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "tamper",
+   "n": "Real message, direction changed",
+   "t": "Tampering",
+   "step": "sign",
+   "reason": "signature does not match",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "replay",
+   "n": "Recorded message sent again at once",
+   "t": "Replay",
+   "step": "replay",
+   "reason": "replayed message",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "replayOld",
+   "n": "Recorded message sent again 30 s later",
+   "t": "Replay",
+   "step": "fresh",
+   "reason": "message is too old",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "stolen",
+   "n": "Stolen ambulance unit, certificate revoked",
+   "t": "Spoofing",
+   "step": "valid",
+   "reason": "certificate revoked",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "expired",
+   "n": "Expired certificate",
+   "t": "Spoofing",
+   "step": "valid",
+   "reason": "certificate expired",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "civilian",
+   "n": "Ordinary car asks for priority",
+   "t": "Elevation of privilege",
+   "step": "role",
+   "reason": "not an emergency vehicle",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "role",
+   "n": "Police unit claims to be a fire engine",
+   "t": "Elevation of privilege",
+   "step": "role",
+   "reason": "identity differs from the certificate",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "identity",
+   "n": "Police unit uses the ambulance's ID",
+   "t": "Spoofing",
+   "step": "role",
+   "reason": "identity differs from the certificate",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "other",
+   "n": "Message meant for another junction",
+   "t": "Replay",
+   "step": "place",
+   "reason": "addressed to another junction",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "far",
+   "n": "Valid key, vehicle 5 km away",
+   "t": "Insider misuse",
+   "step": "physics",
+   "reason": "impossible position",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "fast",
+   "n": "Valid key, speed 324 km/h",
+   "t": "Insider misuse",
+   "step": "physics",
+   "reason": "impossible speed",
+   "blocked": true,
+   "openAccepts": true
+  },
+  {
+   "k": "garbage",
+   "n": "Broken packet",
+   "t": "Denial of service",
+   "step": "format",
+   "reason": "malformed message",
+   "blocked": true,
+   "openAccepts": false
+  }
+ ],
+ "crypto": {
+  "n": 1000,
+  "sign": 0.08,
+  "first": 0.33,
+  "next": 0.14,
+  "p99": 1.06,
+  "bytes": 618,
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "node": "v22.24.0"
+ }
+}

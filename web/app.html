@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emergency priority console</title>
+<meta name="claude:search" content="Working prototype of an app that gives emergency vehicles green lights. A dispatcher sends a vehicle along three junctions, watches the live road, blocks or registers vehicles, checks refused radio messages and reads trip reports. A second, large-type screen is for the driver. Everything runs on simulated traffic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15191c);--ink:light-dark(#15191c,#eef0f1);--mut:light-dark(#566067,#a3adb4);--soft:light-dark(#eef0f1,#20262a);--line:light-dark(#d5dadd,#364047);--red:light-dark(#c41f38,#ff7285);--ok:light-dark(#0a7040,#4ed492);--road:#23282c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.1;margin:0}h2{font-size:30px}h3{font-size:22px}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:2px solid var(--line);border-radius:6px;background:var(--bg);padding:0 14px}button,select{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.go{background:#c41f38;border-color:#c41f38;color:#fff;font-weight:600}button:disabled{opacity:.45;cursor:default}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.bad{color:var(--red)}[hidden]{display:none!important}
+table{width:100%;border-collapse:collapse}th{font-size:14px;color:var(--mut);font-weight:400}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+label{font-size:14px;color:var(--mut);display:grid;gap:3px}label select,label input{font-size:16px;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--road);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px}
+.top h1{font-size:24px;margin-right:auto}.top span{color:#c8cfd4;font-size:15px}
+.top button,.top select{background:#343b40;border-color:#343b40;color:#fff}.top button.on{background:#fff;color:#15191c;border-color:#fff}
+.seg{display:flex}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+#op{flex:1;display:grid;grid-template-columns:150px minmax(0,1fr);min-height:0}
+nav{border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:4px}
+nav button{border:0;text-align:left;font-weight:600;background:none}nav button.on{background:var(--ink)}
+nav b{float:right;color:#fff;background:#c41f38;border-radius:10px;padding:0 7px;font-size:14px}
+.pg{padding:16px;overflow:auto}
+.pg>p{max-width:75ch;margin:6px 0 16px}
+@media(max-width:820px){#op{display:flex;flex-direction:column}nav{order:2;position:sticky;bottom:0;flex-direction:row;border:0;border-top:1px solid var(--line);background:var(--bg);padding:4px;overflow-x:auto}nav button{flex:1 0 auto;text-align:center;padding:0 9px}.pg{flex:1}.top h1{width:100%}}
+</style>
+<div class="top"><h1>Emergency priority console</h1><span>Simulated traffic</span><span id="clock"></span>
+<select id="speed" aria-label="Speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select><button id="play">Pause</button>
+<div class="seg" role="group" aria-label="Screen"><button id="rOp" class="on">Dispatcher</button><button id="rDr">Driver</button></div></div>
+
+<style>
+#live{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+#live>*{min-width:0}
+#route{display:block;width:100%;height:112px;border-radius:6px 6px 0 0;cursor:pointer;background:var(--road)}
+#jb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-bottom:10px}
+#jb button{border-radius:0;text-align:left;padding:7px 12px;line-height:1.25;border-width:1px}
+#jb small{display:block;font-size:14px;opacity:.85}
+.cvw{position:relative}#cv{display:block;width:100%;height:clamp(300px,calc(100vh - 330px),560px);border-radius:6px}
+#say{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:#15191cee;color:#fff;border-radius:6px;padding:8px 14px;font-weight:600}
+.side{display:grid;gap:18px}
+.f{display:grid;gap:8px}.f .go{width:100%}
+.big{font:700 44px/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.big small{font:500 16px Barlow,sans-serif}
+#legs{list-style:none;margin:8px 0;padding:0}#legs li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#note{padding:10px 12px;border-radius:6px;background:var(--soft)}#note.bad{outline:2px solid var(--red)}
+@media(max-width:1000px){#live{grid-template-columns:minmax(0,1fr)}#cv{height:clamp(280px,48vw,420px)}}
+</style>
+<div id="op">
+<nav id="nav"></nav>
+<main class="pg" id="p-live"><div id="live">
+  <div><canvas id="route" role="img" aria-label="Route with three junctions"></canvas><div id="jb"></div>
+  <div class="cvw"><canvas id="cv" role="img" aria-label="Selected junction from above"></canvas><div id="say" role="status">Loading</div></div></div>
+  <div class="side">
+    <section><h3 id="mH">No active call</h3><div class="big" id="mT"></div><div id="note" role="status">Choose a vehicle and send it.</div><ul id="legs"></ul></section>
+    <section class="f"><label>Vehicle<select id="veh"></select></label><label>Direction<select id="dir"><option value="W">West to east</option><option value="E">East to west</option></select></label>
+    <button class="go" id="send">Send with priority</button><button id="stop">End priority</button></section>
+  </div></div></main>
+
+<main class="pg" id="p-veh" hidden>
+  <h2>Vehicles</h2><p class="mut">Only vehicles on this list can ask for green. Blocking works at once at every junction: use it when a unit is lost, stolen or sold.</p>
+  <table class="stack"><thead><tr><th>Vehicle</th><th>Type</th><th>Access</th><th>Last message</th><th></th></tr></thead><tbody id="vt"></tbody></table>
+  <h3 style="margin-top:26px">Register a vehicle</h3>
+  <form id="reg" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px"><label>Number<input id="rid" maxlength="10" placeholder="AMB-04" autocomplete="off"></label><label>Type<select id="rrole"><option value="ambulance">Ambulance</option><option value="fire">Fire engine</option><option value="police">Police</option></select></label><button class="go">Register</button><span id="regT" role="status"></span></form>
+</main>
+
+<main class="pg" id="p-sec" hidden>
+  <h2>Security</h2><p id="secP"></p>
+  <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="go" id="audit">Run security test</button><button id="drill">Start attack drill at the selected junction</button></div>
+  <p id="secT" role="status"></p>
+  <table class="stack" id="audT" hidden><thead><tr><th>Test</th><th>Type</th><th>Answer of the junction</th></tr></thead><tbody id="aud"></tbody></table>
+  <h3 style="margin-top:26px">Refused messages</h3>
+  <table class="stack"><thead><tr><th>Time</th><th>Junction</th><th>Claims to be</th><th>Reason</th><th>Messages</th></tr></thead><tbody id="sl"></tbody></table>
+</main>
+
+<main class="pg" id="p-rep" hidden>
+  <h2 id="repH">Reports</h2><p id="repP"></p>
+  <table class="stack"><thead><tr><th>Start</th><th>Vehicle</th><th>Route time</th><th>Without priority</th><th>Saved</th><th>Stops</th></tr></thead><tbody id="rt"></tbody></table>
+  <p><button id="csv">Copy as CSV</button> <span id="csvT" role="status"></span></p>
+</main>
+
+<main class="pg" id="p-set" hidden>
+  <h2>Junction settings</h2><p class="mut">Yellow (3 s) and all red (2 s) are fixed for safety and cannot be changed here.</p>
+  <div id="cfg"></div><p id="cfgT" role="status"></p>
+</main>
+</div>
+
+<style>
+#dr{flex:1;background:#0f1214;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px;text-align:center}
+#dS{width:min(300px,60vw);aspect-ratio:1;border-radius:50%;display:grid;place-content:center;background:#343b40;font:700 clamp(38px,9vw,64px)/1 "Barlow Condensed",sans-serif}
+#dS small{font:600 20px Barlow,sans-serif;display:block;margin-top:8px}
+#dJ{font:700 clamp(30px,6vw,46px)/1.1 "Barlow Condensed",sans-serif}
+#dM{font-size:clamp(20px,3.5vw,28px);max-width:24em;min-height:2.6em}
+#dr button{min-height:72px;font-size:24px;font-weight:600;padding:0 40px;color:#fff;background:#343b40;border-color:#343b40}#dr .go{background:#c41f38;border-color:#c41f38}
+#dP{display:flex;gap:8px;width:min(480px,90vw)}#dP i{flex:1;height:10px;border-radius:5px;background:#343b40}#dP i.d{background:#22d06f}#dP i.n{background:#fff}
+</style>
+<div id="dr" hidden><div id="dJ"></div><div id="dS"></div><div id="dM" role="status"></div><div id="dP"></div><button id="dB" class="go"></button><span style="color:#a3adb4">Priority helps, but always check the junction yourself.</span></div>
+
+<script>
+/* Secure V2I emergency vehicle priority: simulation engine.
+ * The same file runs in the browser (live demo) and in Node.js (experiments and tests).
+ * Parts: 1) security: certificates, signing, verification at the roadside unit (RSU)
+ *        2) traffic: every vehicle is simulated separately with the Intelligent Driver Model (IDM)
+ *        3) counting: two loop detectors per approach
+ *        4) signal controller: fixed plan + queue-aware priority + safety rules
+ */
+(function (root) {
+"use strict";
+const subtle = (root.crypto || {}).subtle;
+const enc = new TextEncoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+/* seeded random numbers, so every run can be repeated exactly */
+function rng(seed) {
+  let a = seed >>> 0;
+  const f = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  f.state = () => a; return f;
+}
+
+/* ------------------------------------------------------------------ parameters */
+const P = {
+  dt: 0.1,
+  approach: 500, exit: 170,          // m simulated before / after the stop line
+  v0: 13.9, evV0: 16.7,              // desired speeds: 50 km/h cars, 60 km/h emergency vehicle
+  a: 2.0, b: 2.5, T: 1.2, s0: 2.0,   // IDM: acceleration, comfortable braking, time gap, standstill gap
+  len: 4.6, evLen: 6.0,
+  boxIn: 3, boxOut: 14,              // m after the stop line where paths of crossing traffic conflict
+  zone: 120,                         // m between the entry loop and the stop line
+  missP: 0.02,                       // probability that a loop misses a vehicle
+  green: 30, yellow: 3, allRed: 2, minGreen: 7, maxGreen: 60,
+  lost: 0.6, headway: 2.1, margin: 4,// queue discharge used by the controller, measured by experiments/calibrate.mjs
+  range: 400, msgEvery: 1.0, lossP: 0.05, reqTimeout: 5,
+  fresh: 2.0,                        // s, maximum age of a message
+};
+const FLOW = { light: [300, 250], normal: [450, 380], heavy: [620, 540] }; // veh/h per approach on [E-W, N-S]
+const APP = ["W", "E", "N", "S"];                  // approach = side the vehicle comes from
+const AXIS = { W: 0, E: 0, N: 1, S: 1 };           // 0 = E-W, 1 = N-S
+const AXN = ["west-east road", "north-south road"], SIDE = { W: "the west", E: "the east", N: "the north", S: "the south" };
+const PRIO = { ambulance: 1, fire: 1, police: 2 };
+
+/* ------------------------------------------------------------------ 1. security */
+const ALG = { name: "ECDSA", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
+const newKey = () => subtle.generateKey(ALG, true, ["sign", "verify"]);
+const signStr = async (key, s) => b64(await subtle.sign(SIG, key.privateKey, enc.encode(s)));
+
+async function issueCert(ca, issuer, key, fields) {
+  const body = JSON.stringify({ issuer, ...fields, pub: b64(await subtle.exportKey("raw", key.publicKey)) });
+  return { body, sig: await signStr(ca, body) };
+}
+/* keys and certificates of the demo; private keys exist only in this page's memory */
+async function makePKI() {
+  const ca = await newKey(), fakeCa = await newKey(), amb = await newKey(), atk = await newKey(), civ = await newKey(),
+        lost = await newKey(), old = await newKey(), pol = await newKey();
+  const f = (vid, role, notAfter = 1e9, region = "ASTANA") => ({ vid, role, region, notAfter });
+  return { ca, keys: { amb, atk, civ, lost, old, pol },
+    certs: {
+      amb: await issueCert(ca, "CITY-CA", amb, f("AMB-01", "ambulance")),
+      civ: await issueCert(ca, "CITY-CA", civ, f("CAR-555", "civilian")),
+      lost: await issueCert(ca, "CITY-CA", lost, f("AMB-09", "ambulance")),
+      old: await issueCert(ca, "CITY-CA", old, f("AMB-03", "ambulance", -1)),
+      pol: await issueCert(ca, "CITY-CA", pol, f("POL-12", "police")),
+      atk: await issueCert(fakeCa, "EVIL-CA", atk, f("FIRE-66", "fire")),
+      atkSameName: await issueCert(fakeCa, "CITY-CA", atk, f("FIRE-66", "fire")),
+    }, revoked: new Set(["AMB-09"]) };
+}
+let nonceN = 0;
+function makeBody(o) {
+  return { type: "PRIORITY_REQUEST", vid: "AMB-01", role: "ambulance", junction: "INT-001", approach: "W",
+    dist: 200, speed: 14, ts: 0, nonce: (++nonceN).toString(16).padStart(6, "0") + Math.random().toString(16).slice(2, 10), ...o };
+}
+async function makeMsg(key, cert, o) {
+  const body = JSON.stringify(makeBody(o));
+  return JSON.stringify({ body, cert, sig: await signStr(key, body) });
+}
+
+/* the checks, in the order the RSU makes them */
+const CHECKS = [
+  ["format", "Message is well formed"], ["cert", "Certificate issued by the city CA"],
+  ["valid", "Certificate not expired or revoked"], ["role", "Vehicle is allowed to ask for priority"],
+  ["sign", "Signature matches the message"], ["place", "Addressed to this junction"],
+  ["fresh", "Sent less than 2 s ago"], ["replay", "Not seen before"], ["physics", "Position and speed are possible"]];
+class Verifier {
+  constructor(pki, junction = "INT-001") { this.pki = pki; this.junction = junction; this.certs = new Map(); this.seen = new Map(); }
+  async verify(raw, now) {
+    const t0 = performance.now(), r = await this._run(raw, now);
+    r.ms = performance.now() - t0; r.failed = r.ok ? null : r.step; return r;
+  }
+  async _run(raw, now) {
+    const bad = (step, reason, m) => ({ ok: false, step, reason, m });
+    let msg, m, c;
+    try { msg = JSON.parse(raw); m = JSON.parse(msg.body); c = JSON.parse(msg.cert.body);
+      if (m.type !== "PRIORITY_REQUEST" && m.type !== "CANCEL") throw 0;
+      if (!APP.includes(m.approach) || ![m.dist, m.speed, m.ts].every(Number.isFinite) || typeof m.nonce !== "string" || typeof msg.sig !== "string") throw 0;
+    } catch (e) { return bad("format", "malformed message"); }
+    if (c.issuer !== "CITY-CA") return bad("cert", "unknown certificate issuer", m);
+    const id = msg.cert.body + msg.cert.sig; let pub = this.certs.get(id);
+    try {
+      if (!pub) {
+        if (!await subtle.verify(SIG, this.pki.ca.publicKey, unb64(msg.cert.sig), enc.encode(msg.cert.body))) return bad("cert", "certificate signature is false", m);
+        pub = await subtle.importKey("raw", unb64(c.pub), ALG, false, ["verify"]); this.certs.set(id, pub);
+      }
+    } catch (e) { return bad("cert", "certificate is unreadable", m); }
+    if (c.notAfter < now) return bad("valid", "certificate expired", m);
+    if (this.pki.revoked.has(c.vid)) return bad("valid", "certificate revoked", m);
+    if (!PRIO[c.role]) return bad("role", "not an emergency vehicle", m);
+    if (m.vid !== c.vid || m.role !== c.role) return bad("role", "identity differs from the certificate", m);
+    let ok = false; try { ok = await subtle.verify(SIG, pub, unb64(msg.sig), enc.encode(msg.body)); } catch (e) { /* false */ }
+    if (!ok) return bad("sign", "signature does not match", m);
+    if (m.junction !== this.junction) return bad("place", "addressed to another junction", m);
+    if (Math.abs(now - m.ts) > P.fresh) return bad("fresh", "message is too old", m);
+    for (const [k, t] of this.seen) if (now - t > 3 * P.fresh) this.seen.delete(k);
+    if (this.seen.has(m.nonce)) return bad("replay", "replayed message", m);
+    this.seen.set(m.nonce, now);
+    if (m.dist < -60 || m.dist > P.range + 100) return bad("physics", "impossible position", m);
+    if (m.speed < 0 || m.speed > 50) return bad("physics", "impossible speed", m);
+    return { ok: true, reason: "accepted", m };
+  }
+}
+/* no protection: reads the message and believes it */
+class Believer {
+  async verify(raw) { const t0 = performance.now(); let m; try { m = JSON.parse(JSON.parse(raw).body); } catch (e) { return { ok: false, step: "format", reason: "malformed message", ms: 0 }; }
+    return { ok: true, reason: "accepted without checks", m, ms: performance.now() - t0 }; }
+}
+
+/* attack catalogue: each entry builds one hostile message; `cap` is a message captured from the real ambulance */
+const near = (now, ap) => ({ approach: ap, dist: 60, speed: 12, ts: now });
+const fire = (now, ap) => ({ ...near(now, ap), vid: "FIRE-66", role: "fire" });
+const ATTACKS = {
+  selfca: { n: "Fake fire engine with its own certificate", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.atk, k.certs.atk, fire(now, ap)) },
+  selfca2: { n: "Fake certificate authority with the city's name", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.atk, k.certs.atkSameName, fire(now, ap)) },
+  copied: { n: "Copied ambulance certificate, wrong key", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.atk, k.certs.amb, near(now, ap)) },
+  tamper: { n: "Real message, direction changed", t: "Tampering", make: async (k, now, ap, cap) => { const m = JSON.parse(cap || await makeMsg(k.keys.amb, k.certs.amb, near(now, "W"))); m.body = JSON.stringify({ ...JSON.parse(m.body), approach: ap, dist: 60, speed: 12, ts: now }); return JSON.stringify(m); } },
+  replay: { n: "Recorded message sent again at once", t: "Replay", twice: true, make: async (k, now, ap, cap) => cap || makeMsg(k.keys.amb, k.certs.amb, near(now, ap)) },
+  replayOld: { n: "Recorded message sent again 30 s later", t: "Replay", make: (k, now, ap) => makeMsg(k.keys.amb, k.certs.amb, near(now - 30, ap)) },
+  stolen: { n: "Stolen ambulance unit, certificate revoked", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.lost, k.certs.lost, { ...near(now, ap), vid: "AMB-09" }) },
+  expired: { n: "Expired certificate", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.old, k.certs.old, { ...near(now, ap), vid: "AMB-03" }) },
+  civilian: { n: "Ordinary car asks for priority", t: "Elevation of privilege", make: (k, now, ap) => makeMsg(k.keys.civ, k.certs.civ, { ...near(now, ap), vid: "CAR-555", role: "civilian" }) },
+  role: { n: "Police unit claims to be a fire engine", t: "Elevation of privilege", make: (k, now, ap) => makeMsg(k.keys.pol, k.certs.pol, { ...near(now, ap), vid: "POL-12", role: "fire" }) },
+  identity: { n: "Police unit uses the ambulance's ID", t: "Spoofing", make: (k, now, ap) => makeMsg(k.keys.pol, k.certs.pol, near(now, ap)) },
+  other: { n: "Message meant for another junction", t: "Replay", make: (k, now, ap) => makeMsg(k.keys.amb, k.certs.amb, { ...near(now, ap), junction: "INT-002" }) },
+  far: { n: "Valid key, vehicle 5 km away", t: "Insider misuse", make: (k, now, ap) => makeMsg(k.keys.amb, k.certs.amb, { ...near(now, ap), dist: 5000 }) },
+  fast: { n: "Valid key, speed 324 km/h", t: "Insider misuse", make: (k, now, ap) => makeMsg(k.keys.amb, k.certs.amb, { ...near(now, ap), speed: 90 }) },
+  garbage: { n: "Broken packet", t: "Denial of service", make: async () => "{\"body\":\"%%%" },
+};
+
+/* ------------------------------------------------------------------ 3. counting */
+class Counter {
+  constructor(rand) { this.rand = rand; this.q = []; this.in = 0; this.out = 0; this.lastOut = -99; this.hist = []; this.flashIn = -9; this.flashOut = -9; }
+  enter(t) { if (this.rand() < P.missP) return; this.in++; this.q.push(t); this.hist.push(t); this.flashIn = t; }
+  leave(t) { this.lastOut = t; if (this.rand() < P.missP) return; this.out++; this.q.shift(); this.flashOut = t; }
+  /* self-correction: long green and nobody crosses the stop line -> the queue is empty, drop ghosts */
+  tidy(t, greenFor) { if (greenFor > 6 && t - this.lastOut > 5) this.q = this.q.filter(x => t - x < P.zone / P.v0 + 5);
+    while (this.hist.length && t - this.hist[0] > 60) this.hist.shift(); }
+  get n() { return this.q.length; }
+  before(t) { return this.q.filter(x => x < t).length; }
+  flow(t) { return this.hist.length / Math.min(60, Math.max(20, t)); }           // vehicles per second, last minute
+}
+
+/* ------------------------------------------------------------------ 4. controller */
+class Controller {
+  constructor(counters, opt) { this.c = counters; this.opt = opt; this.p = { ...P, ...opt.cfg }; this.phase = 0; this.st = "G"; this.ts = 0; this.reqs = new Map(); this.guard = false; this.mode = "normal"; this.calc = null; this.log = []; }
+  color(ap) { return AXIS[ap] !== this.phase ? "R" : this.st === "A" ? "R" : this.st; }
+  say(t, s, k) { this.log.push({ t, s, k }); }
+  onRequest(t, m) {
+    if (m.type === "CANCEL") { if (this.reqs.delete(m.vid)) this.say(t, `${m.vid} passed, priority released`, "ok"); return; }
+    let r = this.reqs.get(m.vid);
+    if (!r) { r = { vid: m.vid, prio: PRIO[m.role] || 3, first: t, zoneT: null }; this.reqs.set(m.vid, r); this.say(t, `${m.vid} (${m.role}) asks for green, coming from ${SIDE[m.approach]}, ${Math.round(m.dist)} m away`, ""); }
+    r.ap = m.approach; r.dist = m.dist; r.speed = m.speed; r.last = t;
+    if (r.zoneT === null && m.dist <= P.zone) r.zoneT = t;
+  }
+  /* how long before the vehicle arrives must the light start to change? */
+  plan(t, r) {
+    const c = this.c[r.ap], axis = AXIS[r.ap], dist = Math.max(0, r.dist - r.speed * (t - r.last)), eta = dist / Math.max(r.speed, 8);
+    const counted = r.zoneT === null ? c.n : c.before(r.zoneT - 0.5);
+    const coming = dist > P.zone ? c.flow(t) * (dist - P.zone) / P.v0 : 0;         // cars between the entry loop and the vehicle
+    const cars = counted + coming;
+    let change = 0;
+    if (axis !== this.phase) change = this.st === "G" ? Math.max(0, this.p.minGreen - this.ts) + P.yellow + P.allRed : this.st === "Y" ? P.yellow - this.ts + P.allRed : P.allRed - this.ts;
+    else if (this.st !== "G") change = this.p.minGreen + 2 * (P.yellow + P.allRed);
+    const clear = this.opt.trigger !== "nocount" && cars > 0.5 ? P.lost + P.headway * cars : 0, need = change + clear + this.p.margin;
+    return { vid: r.vid, ap: r.ap, dist, eta, counted, coming, cars, change, clear, need, go: this.opt.trigger === "immediate" || eta <= need,
+      keep: this.opt.trigger === "immediate" || eta <= need + this.p.minGreen + 2 * (P.yellow + P.allRed) };
+  }
+  step(t) {
+    this.ts += P.dt;
+    for (const [k, r] of this.reqs) if (t - r.last > P.reqTimeout) { this.reqs.delete(k); this.say(t, `No message from ${k} for ${P.reqTimeout} s, priority released`, ""); }
+    const r = [...this.reqs.values()].sort((a, b) => a.prio - b.prio || a.first - b.first)[0];
+    const p = this.calc = r ? this.plan(t, r) : null; this.mode = "normal";
+    if (this.st === "G") {
+      const same = p && AXIS[p.ap] === this.phase, full = this.guard ? this.ts < this.p.green : false;
+      if (this.ts >= this.p.maxGreen && p && same && !this.guard) { this.guard = true; this.say(t, `Green held for ${this.p.maxGreen} s: safety limit, the other road gets its turn`, "bad"); this.go("Y"); }
+      else if (full) this.mode = "safety limit";
+      else if (p && same && p.keep) { this.mode = "holding green"; if (!r.said) { r.said = 1; this.say(t, `Keeping the ${AXN[this.phase]} green for ${p.vid}`, "ok"); } }
+      else if (p && !same && p.go && this.ts >= this.p.minGreen) { this.mode = "switching"; r.said = 1; this.guard = false; this.say(t, `Switching to the ${AXN[AXIS[p.ap]]}: ${p.vid} arrives in ${p.eta.toFixed(0)} s, ${Math.round(p.cars)} cars ahead`, "ok"); this.go("Y"); }
+      else { if (p) this.mode = "waiting for the right moment"; if (this.ts >= this.p.green) { this.guard = false; this.go("Y"); } }
+    } else if (this.st === "Y") { if (p) this.mode = "switching"; if (this.ts >= P.yellow - 1e-6) this.go("A"); }
+    else { if (p) this.mode = "switching"; if (this.ts >= P.allRed - 1e-6) { this.phase ^= 1; this.go("G"); } }
+    for (const a of APP) this.c[a].tidy(t, this.color(a) === "G" ? this.ts : 0);
+  }
+  go(s) { this.st = s; this.ts = 0; }
+}
+
+/* ------------------------------------------------------------------ 2. traffic + world */
+class World {
+  /* opt: seed, traffic, system: none | open | secure, attacker: bool, trigger: queue (count cars) | nocount (ignore the queue) | immediate, pki */
+  constructor(opt) {
+    this.opt = { traffic: "normal", system: "secure", attacker: false, trigger: "queue", ...opt };
+    const s = this.opt.seed || 1;
+    this.t = 0; this.rand = rng(s); this.rSense = rng(s * 7 + 3); this.rRadio = rng(s * 13 + 5); this.uid = 0;
+    this.lanes = {}; this.next = {}; this.wait = {}; this.count = {};
+    for (const a of APP) { this.lanes[a] = []; this.wait[a] = 0; this.count[a] = new Counter(this.rSense); this.next[a] = this.gap(a); }
+    this.ctl = new Controller(this.count, this.opt);
+    this.setSystem(this.opt.system);
+    this.ev = null; this.lastEv = null; this.packets = []; this.lastCheck = null; this.captured = null; this.jobs = [];
+    this.stats = { delay: 0, cars: 0, crash: 0, conflict: 0, err: 0, errN: 0, accepted: 0, rejected: 0 };
+  }
+  setSystem(s) { this.opt.system = s; this.ver = s === "secure" ? new Verifier(this.opt.pki, this.opt.junction) : new Believer(); this.ctl.reqs.clear(); }
+  gap(a) { const f = FLOW[this.opt.traffic][AXIS[a]] / 3600; return 1.5 - Math.log(1 - this.rand()) * (1 / f - 1.5); }
+  /* unit: { vid, role, key, cert }; without it the demo ambulance AMB-01 is used */
+  spawnEV(ap, unit) { if (this.ev || this.pendingEV) return false; this.pendingEV = { ap, t: this.t }; this.unit = unit || null; return true; }
+  /* copy of the running world, to answer "what would have happened without priority?" */
+  clone(system) {
+    const w = new World({ ...this.opt, system }); w.rand = rng(this.rand.state()); w.rSense = rng(this.rSense.state()); w.rRadio = rng(this.rRadio.state());
+    Object.assign(w, structuredClone({ t: this.t, uid: this.uid, lanes: this.lanes, next: this.next, wait: this.wait, ev: this.ev, pendingEV: this.pendingEV || null, stats: this.stats }));
+    for (const a of APP) { const { rand, ...d } = this.count[a]; Object.assign(w.count[a], structuredClone(d)); w.count[a].rand = w.rSense; }
+    w.ctl.phase = this.ctl.phase; w.ctl.st = this.ctl.st; w.ctl.ts = this.ctl.ts; w.ctl.guard = this.ctl.guard; return w;
+  }
+  tryAdd(a, ev) {
+    const L = this.lanes[a], last = L[L.length - 1], v0 = ev ? P.evV0 : P.v0;
+    if (last && last.x - last.len < -P.approach + 8) return null;
+    let v = v0; if (last) v = Math.min(v, Math.max(last.v, 0) + 1.5 * Math.sqrt(Math.max(0, last.x - last.len + P.approach - 4)) * 0.8);
+    const c = { id: ++this.uid, a, x: -P.approach, v, acc: 0, len: ev ? P.evLen : P.len, v0, ev: !!ev, col: Math.floor(this.rand() * 997), t0: this.t, stops: 0, still: false, stopT: 0, go: false };
+    L.push(c); return c;
+  }
+  boxBusy(axis) { for (const a of APP) if (AXIS[a] !== axis) for (const c of this.lanes[a]) if (c.x > 0.5 && c.x - c.len < P.boxOut) return true; return false; }
+  async step() {
+    const dt = P.dt; this.t = Math.round((this.t + dt) * 10) / 10; const t = this.t;
+    if (this.pendingEV) { const c = this.tryAdd(this.pendingEV.ap, true); if (c) { this.ev = c; c.nextMsg = t; this.pendingEV = null; } }
+    for (const a of APP) { this.next[a] -= dt; if (this.next[a] <= 0) { this.wait[a]++; this.next[a] += this.gap(a); }
+      if (this.wait[a] > 0 && !(this.pendingEV && this.pendingEV.ap === a) && this.tryAdd(a)) { this.wait[a]--; this.stats.cars++; } }
+    await this.radio(t);
+    this.ctl.step(t);
+    const busy = [this.boxBusy(0), this.boxBusy(1)];
+    for (const a of APP) {
+      const L = this.lanes[a], col = this.ctl.color(a);
+      for (let i = 0; i < L.length; i++) {
+        const c = L[i]; let acc = P.a * (1 - Math.pow(c.v / c.v0, 4));
+        const idm = (gap, dv) => { const s = P.s0 + Math.max(0, c.v * P.T + c.v * dv / (2 * Math.sqrt(P.a * P.b))); return P.a * (1 - Math.pow(c.v / c.v0, 4) - Math.pow(s / Math.max(gap, 0.1), 2)); };
+        if (i > 0) acc = Math.min(acc, idm(L[i - 1].x - L[i - 1].len - c.x, c.v - L[i - 1].v));
+        if (c.x < 0) {
+          const need = c.v * c.v / (2 * Math.max(0.1, -c.x));
+          if (col === "G") c.go = false; else if (col === "Y" && need > 3) c.go = true;   // too close to stop on yellow
+          const blocked = col === "G" ? busy[AXIS[a]] && need < 5 && -c.x < 40 : !c.go;
+          if (blocked) acc = Math.min(acc, idm(-c.x + 1.2, c.v));
+        }
+        c.acc = Math.max(-8, acc);
+      }
+      for (const c of L) {
+        const v1 = Math.max(0, c.v + c.acc * dt), x0 = c.x; c.x += (c.v + v1) / 2 * dt; c.v = v1;
+        if (x0 < -P.zone && c.x >= -P.zone) this.count[a].enter(t);
+        if (x0 < 0 && c.x >= 0) { this.count[a].leave(t); if (c.ev) c.nextMsg = t; }   // passed: tell the RSU at once
+        if (c.v < 0.5) { c.stopT += dt; if (!c.still) { c.still = true; c.stops++; } } else if (c.v > 2) c.still = false;
+        if (!c.ev) this.stats.delay += (1 - Math.min(1, c.v / c.v0)) * dt;
+      }
+      for (let i = 1; i < L.length; i++) if (L[i - 1].x - L[i - 1].len - L[i].x < 0) this.stats.crash++;
+      while (L.length && L[0].x - L[0].len > P.exit) L.shift();
+      this.stats.err += Math.abs(this.count[a].n - this.actual(a)); this.stats.errN++;
+    }
+    const inBox = [0, 0]; for (const a of APP) for (const c of this.lanes[a]) if (c.x > P.boxIn && c.x - c.len < P.boxOut - 3) inBox[AXIS[a]]++;
+    if (inBox[0] && inBox[1]) this.stats.conflict++;
+    const e = this.ev; if (e && e.x > 15) { this.lastEv = { ap: e.a, time: t - e.t0, stops: e.stops, stopT: e.stopT, at: t }; this.ctl.say(t, `${this.unit ? this.unit.vid : "Ambulance"} crossed the junction after ${(t - e.t0).toFixed(1)} s`, "ok"); this.ev = null; }
+  }
+  actual(a) { let n = 0; for (const c of this.lanes[a]) if (c.x >= -P.zone && c.x < 0) n++; return n; }
+  /* messages: the ambulance, a permanent attacker and single attacks started by hand */
+  async radio(t) {
+    const k = this.opt.pki, e = this.ev;
+    if (this.opt.system !== "none") {
+      if (e && t >= e.nextMsg) { e.nextMsg = t + P.msgEvery; const d = -e.x;
+        if (d <= P.range && !e.quiet) { const passed = d < 0 || e.end; if (e.end) e.quiet = true; const u = this.unit || { vid: "AMB-01", role: "ambulance", key: k.keys.amb, cert: k.certs.amb };
+          const m = await makeMsg(u.key, u.cert, { vid: u.vid, role: u.role, junction: this.opt.junction || "INT-001", approach: e.a, dist: Math.max(-50, d), speed: e.v, ts: t, ...(passed ? { type: "CANCEL" } : {}) });
+          if (!passed) this.captured = m; await this.deliver(t, m, "ev", this.rRadio() < P.lossP); } }
+      if (this.opt.attacker && Math.abs(t % 1 - 0.5) < 0.04) await this.deliver(t, await ATTACKS.selfca.make(k, t, this.opt.attackFrom || "N"), "atk");
+      for (const j of this.jobs) if (t >= j.next && j.left > 0) { j.left--; j.next = t + 1; await this.deliver(t, await j.make(t), "atk"); }
+      this.jobs = this.jobs.filter(j => j.left > 0);
+    }
+  }
+  attack(kind, ap, times = 10) { const A = ATTACKS[kind], cap = this.captured, k = this.opt.pki; let first = null;
+    this.jobs.push({ left: times, next: this.t, make: async t => { if (kind === "replay" || kind === "replayOld") return first = first || cap || await ATTACKS.replayOld.make(k, t, ap); return A.make(k, t, ap, cap); } }); }
+  async deliver(t, raw, from, lost) {
+    if (lost) { this.packets.push({ t, from, lost: true }); return; }
+    const r = await this.ver.verify(raw, t); r.t = t; r.from = from; this.lastCheck = r;
+    this.packets.push({ t, from, ok: r.ok }); if (this.packets.length > 30) this.packets.shift();
+    if (r.ok) { this.stats.accepted++; this.ctl.onRequest(t, r.m); }
+    else { this.stats.rejected++; this.ctl.say(t, `Rejected: ${r.reason}`, "bad"); }
+  }
+}
+
+root.V2I = { P, FLOW, APP, AXIS, AXN, CHECKS, ATTACKS, Verifier, Believer, World, makePKI, makeMsg, newKey, issueCert, rng, ready: !!subtle };
+})(globalThis);
+</script>
+<script>
+{
+const {World,APP,AXIS,ATTACKS,P,Verifier,makePKI,makeMsg,newKey,issueCert,rng}=V2I,$=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const TYPE={ambulance:"Ambulance",fire:"Fire engine",police:"Police"},LEG=515;
+const J=[{id:"INT-001",n:"Junction 1",traffic:"heavy",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}},{id:"INT-002",n:"Junction 2",traffic:"normal",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}},{id:"INT-003",n:"Junction 3",traffic:"heavy",on:true,cfg:{green:30,minGreen:7,maxGreen:60,margin:4}}];
+let pki,W3=[],units=[],M=null,trips=[],refused=[],sel=0,page="live",play=true,busy=true,left=0,last=0,anim=[],unseen=0,START=0,seedN=11;
+const clock=t=>{t=Math.max(0,Math.round(t-START));return `${String(Math.floor(t/60)).padStart(2,"0")}:${String(t%60).padStart(2,"0")}`};
+const lock=async f=>{while(busy)await new Promise(r=>setTimeout(r,4));busy=true;try{return await f()}finally{busy=false}};
+const idle=()=>!M||M.done;
+
+/* ---------- vehicles: every one gets its own key and a certificate from the city */
+async function register(vid,role){const key=await newKey();units.push({vid,role,key,cert:await issueCert(pki.ca,"CITY-CA",key,{vid,role,region:"ASTANA",notAfter:1e9}),seen:null})}
+
+/* ---------- a call: one vehicle, three junctions in a row */
+async function sendCall(vid,dir){await lock(async()=>{
+ if(!idle())return;const u=units.find(x=>x.vid===vid);if(!u)return;const order=dir==="W"?[0,1,2]:[2,1,0];
+ const sh=W3.map(w=>w.clone("none"));                       /* the same roads, copied, for the comparison */
+ M={u,dir,order,i:0,t0:W3[0].t,legs:[],stops:0,done:false,ended:false,refuse:null};W3[order[0]].lastEv=null;W3[order[0]].spawnEV(dir,u);sel=order[0];
+ let i=0;const b0=sh[0].t;sh[order[0]].spawnEV(dir,u);
+ while(i<3&&sh[0].t<b0+900){for(const w of sh)await w.step();const w=sh[order[i]];if(w.lastEv){i++;if(i<3)sh[order[i]].spawnEV(dir,u)}}
+ M.base=i===3?sh[0].t-b0:null});ui()}
+function endCall(){if(idle())return;const w=W3[M.order[M.i]];if(w.ev){w.ev.end=true;w.ev.nextMsg=0}M.ended=true;ui()}
+function follow(){
+ if(idle())return;const w=W3[M.order[M.i]];
+ if(w.lastEv&&w.lastEv.at===w.t){M.legs.push(w.lastEv);M.stops+=w.lastEv.stops;M.i++;
+  if(M.i<3&&!M.ended){const n=W3[M.order[M.i]];n.lastEv=null;n.spawnEV(M.dir,M.u);sel=M.order[M.i]}
+  else{M.done=true;M.time=w.t-M.t0;if(!M.ended)trips.unshift({t:M.t0,vid:M.u.vid,time:M.time,base:M.base,stops:M.stops,refused:M.refuse})}}
+}
+/* one simulation step of the whole road */
+async function step(){
+ if(M&&!M.done&&M.ended){const e=W3[M.order[M.i]].ev;if(e&&!e.end){e.end=true;e.nextMsg=0}}
+ for(const [k,w] of W3.entries()){for(const a of APP)for(const v of w.lanes[a])v.px=v.x;
+  const p0=w.packets[w.packets.length-1],c0=w.lastCheck;await w.step();const p=w.packets[w.packets.length-1],c=w.lastCheck;
+  if(p&&p!==p0&&k===sel){anim.push({...p,b:performance.now(),ev:w.ev});if(anim.length>12)anim.shift()}
+  if(c&&c!==c0){if(c.from==="ev"&&!idle()&&k===M.order[M.i]){M.u.seen=w.t;M.refuse=c.ok?null:c.reason}
+   if(!c.ok){const l=refused[0],who=c.m?c.m.vid:"unknown";if(l&&l.j===k&&l.who===who&&l.why===c.reason&&w.t-l.t<8){l.n++;l.t=w.t}else{refused.unshift({t0:w.t,t:w.t,j:k,who,why:c.reason,n:1});if(refused.length>200)refused.pop();if(page!=="sec")unseen++}}}
+ }
+ follow();
+}
+
+/* ---------- junction view, true scale */
+const cv=$("cv"),g=cv.getContext("2d"),ro=$("route"),h=ro.getContext("2d");let W=0,H=0,s=4,bg,RW=0;
+const COL=["#e9ebec","#b9c1c7","#5f6d78","#2d353c","#8a2b2b","#2f5f8f","#d8c9a3","#5b7a66","#c98a2d"],LAMP={R:"#ff3b30",Y:"#ffc21a",G:"#22d06f"};
+function at(a,x){const d=x-8;return a==="W"?[d,2,0]:a==="E"?[-d,-2,Math.PI]:a==="N"?[-2,d,Math.PI/2]:[2,-d,-Math.PI/2]}
+function side(a,d,l){return a==="W"?[d,l]:a==="E"?[-d,-l]:a==="N"?[-l,d]:[l,-d]}
+const rr=(c,x,y,w,hh,r)=>{c.beginPath();c.roundRect(x,y,w,hh,r);c.fill()};
+function box(c,a,d,l,len,wid){const p=side(a,d,l),q=side(a,d+len,l+wid);c.fillRect(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]))}
+function size(){
+ const r=Math.min(2,devicePixelRatio||1);if(!cv.clientWidth)return;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);
+ RW=ro.clientWidth;ro.width=RW*r;ro.height=112*r;h.setTransform(r,0,0,r,0,0);s=Math.max(4,W/170);
+ bg=document.createElement("canvas");bg.width=W*r;bg.height=H*r;const c=bg.getContext("2d");c.setTransform(s*r,0,0,s*r,W/2*r,H/2*r);const X=W/2/s+2,Y=H/2/s+2,R=rng(5),Q=[[1,1],[-1,1],[1,-1],[-1,-1]];
+ c.fillStyle="#6f8a5e";c.fillRect(-X,-Y,2*X,2*Y);c.fillStyle="#b7b9b4";c.fillRect(-X,-7,2*X,14);c.fillRect(-7,-Y,14,2*Y);
+ for(const [sx,sy] of Q)for(let i=0;i<4;i++){const x=22+i*24,y=20+R()*4,bw=15+R()*5,px=sx>0?x:-x-bw,py=sy>0?y:-y-60;c.fillStyle="#0003";c.fillRect(px+1.6,py+1.6,bw,60);c.fillStyle=["#c9b9a4","#a9a39b","#bfc4c6","#b08d78"][Math.floor(R()*4)];c.fillRect(px,py,bw,60)}
+ for(const [sx,sy] of Q)for(let i=0;i<9;i++){const x=sx*(20+i*9.3),y=sy*(11.5+R()*2.5);c.fillStyle="#0003";c.beginPath();c.arc(x+.7,y+.7,2.3,0,7);c.fill();c.fillStyle="#4d7241";c.beginPath();c.arc(x,y,2.3,0,7);c.fill()}
+ c.fillStyle="#3b4146";c.fillRect(-X,-4,2*X,8);c.fillRect(-4,-Y,8,2*Y);c.fillStyle="#eef0ee";
+ for(const a of APP){for(let i=0;i<8;i++)box(c,a,-7,-3.75+i,1.9,.5);box(c,a,-8.1,.1,.5,3.8);for(let d=-10;d>-140;d-=6)box(c,a,d-2.6,-.1,2.6,.2)}
+ paint(1)}
+function car(v,x,t){
+ const [px,py,an]=at(v.a,x),L=v.len,w=v.ev?1.15:1;g.save();g.translate(px,py);g.rotate(an);g.fillStyle="#0005";rr(g,-L+.25,-w+.35,L,2*w,.7);
+ if(v.ev){const f=Math.floor(t*5)%2,r=M?M.u.role:"ambulance",m={ambulance:["#fafbfb","#d31f3a"],fire:["#c3202f","#fff"],police:["#f4f6f7","#1f4fa0"]}[r];g.fillStyle=m[0];rr(g,-L,-w,L,2*w,.45);g.fillStyle=m[1];g.fillRect(-L,-w+.1,L*.72,.32);g.fillRect(-L,w-.42,L*.72,.32);if(r==="ambulance"){g.fillRect(-4.6,-.22,1.8,.44);g.fillRect(-3.92,-.9,.44,1.8)}
+  g.fillStyle="#22303b";g.fillRect(-1.35,-.9,.8,1.8);g.fillStyle=f?"#1d6fff":"#ff2a45";g.fillRect(-2.1,-.95,.5,.9);g.fillStyle=f?"#ff2a45":"#1d6fff";g.fillRect(-2.1,.05,.5,.9);g.globalAlpha=.25;g.beginPath();g.arc(-1.9,0,4.2,0,7);g.fill();g.globalAlpha=1}
+ else{g.fillStyle=COL[v.col%COL.length];rr(g,-L,-w,L,2*w,.75);g.fillStyle="#1c262e";g.fillRect(-1.95,-.76,.8,1.52);g.fillRect(-4.15,-.7,.5,1.4);g.fillStyle="#ffffff2e";g.fillRect(-3.5,-.72,1.4,1.44)}
+ const br=v.acc<-.4||v.v<.3;g.fillStyle=br?"#ff2b2b":"#8b1c1c";g.fillRect(-L,-w+.15,.3,.5);g.fillRect(-L,w-.65,.3,.5);g.fillStyle="#fff3c0";g.fillRect(-.22,-w+.15,.22,.45);g.fillRect(-.22,w-.6,.22,.45);g.restore()}
+function tag(x,y,t,b="#15191ce6",f="#fff"){g.font="600 14px Barlow,sans-serif";const w=g.measureText(t).width+14;x=Math.max(4,Math.min(W-w-4,x-w/2));y=Math.max(4,Math.min(H-26,y));g.fillStyle=b;rr(g,x,y,w,22,4);g.fillStyle=f;g.textAlign="left";g.textBaseline="middle";g.fillText(t,x+7,y+11.5)}
+function paint(al){
+ const w=W3[sel];if(!w||!bg||page!=="live"||$("op").hidden)return;const RSU=[19,-14],ATK=[17,13];g.drawImage(bg,0,0,W,H);g.save();g.translate(W/2,H/2);g.scale(s,s);
+ for(const a of APP)for(const v of w.lanes[a]){const p=v.px??v.x;car(v,p+(v.x-p)*al,w.t)}
+ for(const a of APP){const k=w.ctl.color(a),[x,y]=side(a,-8.5,8.6),hz=!AXIS[a];g.fillStyle="#101315";hz?rr(g,x-3.4,y-1.35,6.8,2.7,.6):rr(g,x-1.35,y-3.4,2.7,6.8,.6);["R","Y","G"].forEach((q,i)=>{const o=(i-1)*2.1,cx=hz?x+o:x,cy=hz?y:y+o;g.fillStyle=q===k?LAMP[q]:"#33393d";g.beginPath();g.arc(cx,cy,q===k?1:.8,0,7);g.fill()})}
+ g.fillStyle="#f4f6f7";rr(g,RSU[0]-1.5,RSU[1]-1.5,3,3,.5);g.fillStyle="#c41f38";g.beginPath();g.arc(...RSU,.6,0,7);g.fill();
+ if(w.jobs.length){g.fillStyle="#1b1b1f";rr(g,ATK[0]-2.5,ATK[1]-1.1,5,2.3,.5)}
+ const now=performance.now();anim=anim.filter(p=>now-p.b<600);for(const p of anim){const src=p.from==="ev"?(p.ev?at(p.ev.a,p.ev.x-3):null):ATK;if(!src||p.lost)continue;const u=Math.min(1,(now-p.b)/420),x=src[0]+(RSU[0]-src[0])*u,y=src[1]+(RSU[1]-src[1])*u;g.strokeStyle=g.fillStyle=p.ok?"#4dffa0":"#ff5a6e";g.lineWidth=.35;g.beginPath();g.moveTo(...src);g.lineTo(x,y);g.stroke();g.beginPath();g.arc(x,y,1,0,7);g.fill()}
+ g.restore();const S=(p)=>[W/2+p[0]*s,H/2+p[1]*s];
+ for(const a of APP){const [x,y]=S(side(a,-8.5,8.6)),n=w.count[a].n;tag(a==="N"?x-48:a==="S"?x+48:x,AXIS[a]?y-11:a==="W"?y+14:y-36,`${n} car${n===1?"":"s"}`)}
+ if(w.jobs.length){const [x,y]=S(ATK);tag(x+52,y+4,"Attacker","#c41f38")}
+ $("say").textContent=sayJ(sel);route(al)}
+function sayJ(k){const w=W3[k],c=w.ctl.calc,m=w.ctl.mode;
+ if(w.opt.system==="none")return "Priority is switched off at this junction";
+ if(!c)return "Normal signal plan";
+ if(m==="switching")return `Changing the light for ${c.vid}`;if(m==="holding green")return `Green for ${c.vid}, ${Math.round(c.cars)} cars ahead`;
+ if(m==="safety limit")return "Safety limit reached: the other road has its turn";return `${c.vid} accepted. Light changes in about ${Math.max(1,Math.round(c.eta-c.need))} s`}
+/* the whole route, true length */
+const pos=()=>{if(idle())return null;const w=W3[M.order[M.i]];if(!w.ev)return null;const d=w.ev.x+500;return M.dir==="W"?M.i*LEG+d:3*LEG-(M.i*LEG+d)};
+function route(){
+ const L=26,X=m=>L+(RW-2*L)*m/(3*LEG+60),y=58,xj=k=>X(500+k*LEG+8);h.fillStyle="#23282c";h.fillRect(0,0,RW,112);h.fillStyle="#4a5257";h.fillRect(0,y-7,RW,14);h.textAlign="center";h.textBaseline="middle";
+ W3.forEach((w,k)=>{const x=xj(k);h.fillStyle="#4a5257";h.fillRect(x-6,y-26,12,52);if(k===sel){h.strokeStyle="#fff";h.lineWidth=2;h.strokeRect(x-19,y-19,38,38)}h.fillStyle=LAMP[w.ctl.color("W")];h.beginPath();h.arc(x-10,y,5,0,7);h.fill();h.beginPath();h.arc(x+10,y,5,0,7);h.fill();h.fillStyle=LAMP[w.ctl.color("N")];h.beginPath();h.arc(x,y-11,5,0,7);h.fill();h.beginPath();h.arc(x,y+11,5,0,7);h.fill();
+  h.font="600 14px Barlow,sans-serif";h.fillStyle="#fff";h.fillText(J[k].n,x,16)});
+ const p=pos();if(p!==null){const x=X(p);h.fillStyle="#fff";rr(h,x-13,y-9,26,18,4);h.fillStyle="#d31f3a";h.fillRect(x-2,y-6,4,12);h.fillRect(x-6,y-2,12,4);h.font="600 14px Barlow,sans-serif";h.fillStyle="#fff";h.fillText(M.u.vid,Math.max(30,Math.min(RW-30,x)),y+38)}}
+ro.onclick=e=>{const k=Math.max(0,Math.min(2,Math.round(((e.offsetX-26)/(RW-52)*(3*LEG+60)-508)/LEG)));sel=k;anim=[];ui()};
+
+/* ---------- panels */
+const PG={live:"Live",veh:"Vehicles",sec:"Security",rep:"Reports",set:"Settings"};
+function show(p){page=p;if(p==="sec")unseen=0;for(const k in PG)$("p-"+k).hidden=k!==p;if(p==="set")settings();ui();if(p==="live")size()}
+$("nav").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.p)};
+const set=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.innerHTML=v}};
+function status(){ /* one sentence, used by dispatcher and driver */
+ if(!M)return ["","Choose a vehicle and send it.",0];
+ if(M.done){if(M.ended)return ["","Priority was ended before the last junction.",0];const d=M.base===null?null:M.base-M.time;
+  return ["",M.refuse?`Every request was refused: ${M.refuse}. The vehicle had no priority.`:d>1?`${Math.round(d)} s faster than without priority in the same traffic.`:"No time saved: the lights were already right.",M.refuse?1:0]}
+ const k=M.order[M.i],w=W3[k],c=w.ctl.calc,e=w.ev;
+ if(M.ended)return [J[k].n,"Priority ended. The vehicle drives as normal traffic.",0];
+ if(w.opt.system==="none")return [J[k].n,"Priority is switched off at this junction.",1];
+ if(M.refuse)return [J[k].n,`Request refused: ${M.refuse}.`,1];
+ if(!e||-e.x>P.range)return [J[k].n,"On the way, not in radio range yet.",0];
+ if(!c||c.vid!==M.u.vid)return [J[k].n,"Request sent, waiting for the answer.",0];
+ return [J[k].n,w.ctl.mode==="holding green"?"Green is on and stays on.":w.ctl.mode==="switching"?"The light is changing to green.":`Accepted. The light changes in about ${Math.max(1,Math.round(c.eta-c.need))} s.`,0]}
+function ui(){
+ if(!W3.length)return;const t=W3[0].t;$("clock").textContent=clock(t);
+ set("nav",Object.entries(PG).map(([k,n])=>`<button data-p="${k}" class="${k===page?"on":""}"${k===page?' aria-current="page"':""}>${n}${k==="sec"&&unseen?` <b>${unseen}</b>`:""}</button>`).join(""));
+ const [jn,txt,bad]=status(),act=!idle();
+ $("send").disabled=act;$("stop").disabled=!act||M.ended;
+ if(page==="live"){
+  $("mH").textContent=act?`${M.u.vid} to ${jn}`:M?`${M.u.vid} ${M.ended?"stopped":"arrived"}`:"No active call";
+  const w=act?W3[M.order[M.i]]:null,e=w&&w.ev;
+  $("mT").textContent=act?(e&&e.x<0?`${Math.round(-e.x)} m`:"Passing"):M&&!M.ended?`${Math.round(M.time)} s`:"";
+  $("note").textContent=txt;$("note").className=bad?"bad":"";
+  set("legs",M?M.order.map((k,i)=>`<li><span>${J[k].n}</span><span class="${M.legs[i]?"ok":"mut"}">${M.legs[i]?`${Math.round(M.legs[i].time)} s, ${M.legs[i].stops?"stopped":"no stop"}`:i===M.i&&act?"now":"next"}</span></li>`).join(""):"");
+  set("jb",W3.map((w,k)=>`<button data-k="${k}" class="${k===sel?"on":""}">${J[k].n}<small>${APP.reduce((n,a)=>n+w.count[a].n,0)} cars nearby</small></button>`).join(""));
+ }
+ if(page==="veh")set("vt",units.map((u,i)=>{const b=pki.revoked.has(u.vid);return `<tr><td data-l="Vehicle"><b>${esc(u.vid)}</b></td><td data-l="Type">${TYPE[u.role]}</td><td data-l="Access" class="${b?"bad":"ok"}">${b?"Blocked":"Allowed"}</td><td data-l="Last message">${u.seen===null?"none yet":clock(u.seen)}</td><td data-l="Change"><button data-i="${i}">${b?"Allow again":"Block"}</button></td></tr>`}).join(""));
+ if(page==="sec"){const a=W3.reduce((n,w)=>n+w.stats.accepted,0),r=W3.reduce((n,w)=>n+w.stats.rejected,0);$("secP").textContent=`${a} messages accepted, ${r} refused since the start. Every message is checked for certificate, signature, age, repetition and a possible position.`;
+  $("drill").textContent=`Start attack drill at ${J[sel].n}`;$("drill").disabled=W3[sel].jobs.length>0||W3[sel].opt.system==="none";
+  set("sl",refused.slice(0,60).map(x=>`<tr><td data-l="Time">${clock(x.t0)}</td><td data-l="Junction">${J[x.j].n}</td><td data-l="Claims to be">${esc(x.who)}</td><td data-l="Reason" class="bad">${esc(x.why)}</td><td data-l="Messages">${x.n}</td></tr>`).join("")||'<tr><td colspan="5" class="mut">Nothing refused so far.</td></tr>')}
+ if(page==="rep"){const T=trips.filter(x=>x.base!==null&&!x.refused),sv=T.reduce((n,x)=>n+x.base-x.time,0)/T.length;
+  $("repH").textContent=T.length?`${Math.round(sv)} s saved per trip on average`:"Reports";$("repP").textContent=T.length?`${T.length} trip${T.length>1?"s":""} with priority through three junctions. “Without priority” is the same trip repeated on a copy of the same traffic with normal signals.`:"Trips appear here after the vehicle has passed all three junctions.";$("csv").disabled=!trips.length;
+  set("rt",trips.map(x=>`<tr><td data-l="Start">${clock(x.t)}</td><td data-l="Vehicle"><b>${esc(x.vid)}</b></td><td data-l="Route time">${Math.round(x.time)} s</td><td data-l="Without priority">${x.base===null?"over 900 s":Math.round(x.base)+" s"}</td><td data-l="Saved" class="${x.refused?"bad":"ok"}">${x.refused?"refused":x.base===null?"":Math.round(x.base-x.time)+" s"}</td><td data-l="Stops">${x.stops}</td></tr>`).join(""))}
+ if(!$("dr").hidden)driver();
+}
+$("jb").onclick=e=>{const b=e.target.closest("button");if(b){sel=+b.dataset.k;anim=[];ui()}};
+function vehList(){const v=$("veh").value;$("veh").innerHTML=units.map(u=>`<option value="${esc(u.vid)}">${esc(u.vid)}, ${TYPE[u.role].toLowerCase()}${pki.revoked.has(u.vid)?" (blocked)":""}</option>`).join("");if(units.some(u=>u.vid===v))$("veh").value=v}
+$("send").onclick=()=>{setPlay(true);sendCall($("veh").value,$("dir").value)};$("stop").onclick=endCall;
+$("vt").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=units[+b.dataset.i].vid;pki.revoked.has(v)?pki.revoked.delete(v):pki.revoked.add(v);if(pki.revoked.has(v))for(const w of W3)if(w.ctl.reqs.delete(v))w.ctl.say(w.t,`${v} blocked, priority released`,"bad");vehList();ui()};
+$("reg").onsubmit=async e=>{e.preventDefault();const v=$("rid").value.trim().toUpperCase(),r=$("rrole").value;
+ if(!/^[A-Z]{2,5}-\d{1,4}$/.test(v)){$("regT").textContent="Use letters, a dash and digits, for example AMB-04.";return}
+ if(units.some(u=>u.vid===v)||["AMB-03","AMB-09"].includes(v)){$("regT").textContent=`${v} is already taken.`;return}
+ await register(v,r);$("rid").value="";$("regT").textContent=`${v} registered. It can ask for green now.`;vehList();ui()};
+$("audit").onclick=async()=>{const now=W3[sel].t,rows=[],own={...pki,revoked:new Set(["AMB-09"])};let ok=0;for(const A of Object.values(ATTACKS)){const v=new Verifier(own,"INT-001"),cap=await makeMsg(pki.keys.amb,pki.certs.amb,{dist:200,ts:now});await v.verify(cap,now);const r=await v.verify(await A.make(own,now,"N",cap),now+.2);if(!r.ok)ok++;rows.push(`<tr><td data-l="Test">${esc(A.n)}</td><td data-l="Type">${esc(A.t)}</td><td data-l="Answer" class="${r.ok?"bad":"ok"}">${r.ok?"ACCEPTED":"Refused: "+esc(r.reason)}</td></tr>`)}
+ $("aud").innerHTML=rows.join("");$("audT").hidden=false;$("secT").textContent=`${ok} of ${rows.length} attacks refused.`};
+$("drill").onclick=()=>{setPlay(true);W3[sel].attack("selfca",W3[sel].ev&&AXIS[W3[sel].ev.a]===1?"W":"N",30);$("secT").textContent=`A fake fire engine now sends requests to ${J[sel].n} for 30 s. The signal plan must not react.`;ui()};
+$("csv").onclick=async()=>{const c="start,vehicle,route_s,without_priority_s,stops,refused\n"+trips.map(x=>[clock(x.t),x.vid,x.time.toFixed(1),x.base===null?"":x.base.toFixed(1),x.stops,x.refused||""].join(",")).join("\n");try{await navigator.clipboard.writeText(c);$("csvT").textContent="Copied. Paste it into Excel."}catch(e){$("csvT").textContent="The browser did not allow copying."}};
+const F=[["green","Green, s",15,60],["minGreen","Shortest green, s",7,15],["maxGreen","Longest held green, s",30,90],["margin","Reserve, s",2,12]];
+function settings(){$("cfg").innerHTML=J.map((j,k)=>`<h3 style="margin-top:18px">${j.n}</h3><div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"><label>Priority<select id="c${k}on"><option value="1"${j.on?" selected":""}>On</option><option value="0"${j.on?"":" selected"}>Off</option></select></label><label>Traffic<select id="c${k}traffic">${["light","normal","heavy"].map(t=>`<option${t===j.traffic?" selected":""}>${t}</option>`).join("")}</select></label>${F.map(f=>`<label>${f[1]}<input id="c${k}${f[0]}" type="number" min="${f[2]}" max="${f[3]}" value="${j.cfg[f[0]]}" style="width:9em"></label>`).join("")}</div>`).join("")}
+$("cfg").onchange=e=>{const m=/^c(\d)(\w+)$/.exec(e.target.id);if(!m)return;const j=J[+m[1]],w=W3[+m[1]],k=m[2];
+ if(k==="on"){j.on=e.target.value==="1";w.setSystem(j.on?"secure":"none")}else if(k==="traffic"){j.traffic=e.target.value;w.opt.traffic=j.traffic}
+ else{const f=F.find(x=>x[0]===k),v=Math.max(f[2],Math.min(f[3],Math.round(+e.target.value)||f[2]));e.target.value=v;j.cfg[k]=v;w.ctl.p[k]=v;w.opt.cfg=j.cfg}
+ $("cfgT").textContent=`${j.n} saved. New values work from the next signal change.`};
+
+/* ---------- driver */
+function driver(){
+ const [jn,txt,bad]=status(),act=!idle(),w=act?W3[M.order[M.i]]:null,e=w&&w.ev,col=e?w.ctl.color(e.a):null,near=e&&-e.x<=P.range;
+ $("dJ").textContent=act?`${jn}${e&&e.x<0?`, ${Math.round(-e.x/10)*10} m`:""}`:M?`${M.u.vid}, trip finished`:$("veh").value;
+ $("dS").style.background=!act||!near?"#343b40":{R:"#d92d23",Y:"#a87400",G:"#0f8a48"}[col];
+ set("dS",!act?(M&&!M.ended?`${Math.round(M.time)} s<small>route time</small>`:"Ready"):!near?"Drive":col==="G"?"Green":col==="Y"?"Yellow":"Red");
+ $("dM").textContent=act&&bad&&!M.ended?txt+(M.refuse?" Call the dispatcher.":""):act&&near&&col==="R"&&!M.ended&&/Accepted|changing/.test(txt)?txt+" Be ready to brake.":txt;
+ $("dP").innerHTML=[0,1,2].map(i=>`<i class="${M&&M.legs[i]?"d":act&&i===M.i?"n":""}"></i>`).join("");
+ $("dB").textContent=act?(M.ended?"Priority ended":"End priority"):"Start emergency run";$("dB").className=act?"":"go";$("dB").disabled=act&&M.ended}
+$("dB").onclick=()=>{if(idle()){setPlay(true);sendCall($("veh").value,$("dir").value)}else endCall()};
+const role=d=>{$("op").hidden=d;$("dr").hidden=!d;$("rOp").className=d?"":"on";$("rDr").className=d?"on":"";ui();if(!d)size()};$("rOp").onclick=()=>role(false);$("rDr").onclick=()=>role(true);
+const setPlay=p=>{play=p;$("play").textContent=p?"Pause":"Play"};$("play").onclick=()=>setPlay(!play);
+
+let pt=0;async function frame(ts){const dt=Math.min(.1,(ts-last)/1000);last=ts;
+ if(!busy){if(play){busy=true;left=Math.min(1,left+dt*+$("speed").value);while(left>=P.dt){left-=P.dt;await step()}busy=false}paint(play?left/P.dt:1);if(ts-pt>200){pt=ts;ui()}}
+ requestAnimationFrame(frame)}
+(async()=>{
+ if(!V2I.ready){$("say").textContent="This browser blocks cryptography on this address. Open the page over https or as a local file in Chrome.";return}
+ pki=await makePKI();for(const [v,r] of [["AMB-01","ambulance"],["AMB-02","ambulance"],["FIRE-07","fire"],["POL-12","police"]])await register(v,r);
+ W3=J.map((j,k)=>new World({seed:seedN+k*17,traffic:j.traffic,system:"secure",pki,junction:j.id,cfg:j.cfg}));
+ while(W3[0].t<150)for(const w of W3)await w.step();START=W3[0].t;for(const w of W3)w.ctl.log=[];
+ vehList();busy=false;new ResizeObserver(size).observe(cv);show("live");await sendCall("AMB-01","W");
+ if(matchMedia("(prefers-reduced-motion:reduce)").matches)setPlay(false);requestAnimationFrame(t=>{last=t;frame(t)})})();
+}
+</script>
+</body>
+</html>
