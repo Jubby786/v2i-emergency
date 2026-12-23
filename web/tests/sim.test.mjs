@@ -18,3 +18,8 @@ test("a copied world continues exactly like the original", async () => { const w
 test("a blocked vehicle gets no priority, a new registered one does", async () => { const { newKey, issueCert } = globalThis.V2I; const p2 = { ...pki, revoked: new Set() }, key = await newKey(), cert = await issueCert(pki.ca, "CITY-CA", key, { vid: "AMB-77", role: "ambulance", region: "ASTANA", notAfter: 1e9 });
   for (const block of [false, true]) { if (block) p2.revoked.add("AMB-77"); const w = new World({ pki: p2, seed: 6, traffic: "heavy", junction: "INT-002" }); while (w.t < 166) await w.step(); w.spawnEV("W", { vid: "AMB-77", role: "ambulance", key, cert }); while (!w.lastEv) await w.step(); assert.equal(w.stats.accepted > 0, !block); assert.equal(w.stats.rejected > 0, block); assert.equal(w.stats.crash, 0); } });
 test("own junction settings are used", async () => { const w = new World({ pki, seed: 1, system: "none", cfg: { green: 20 } }); let len = 0, max = 0; while (w.t < 200) { await w.step(); if (w.ctl.st === "G") max = Math.max(max, ++len); else len = 0; } assert.ok(max * P.dt <= 20.2 && max * P.dt >= 19.8); });
+test("a message dated 30 s in the future is refused", async () => {
+  const v = new Verifier(pki);
+  const m = await makeMsg(pki.keys.amb, pki.certs.amb, { ts: 130 });
+  assert.equal((await v.verify(m, 100)).step, "fresh");
+});
